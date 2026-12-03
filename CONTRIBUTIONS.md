@@ -22,7 +22,7 @@ Each member keeps their own section up to date from their own account (add a lin
 **Main files / parts:** `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `models/risk_model.joblib`, `models/metrics.json`, `docs/model_card.md`; notebook §6 and §7 (results); report: modelling method and results.
 
 **Done so far:**
--
+- 2026-12-03 — ZeroR baseline (`src/train.py`), clinical metrics (`src/evaluate.py`) and their tests (`tests/test_model.py`); baseline and metric decisions in the decision log
 
 ## Zeynep Selin Buyruk — @ZeynepSelinBuyruk (230201030)
 
