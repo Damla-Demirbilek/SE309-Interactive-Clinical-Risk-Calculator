@@ -3,6 +3,12 @@
 One place for names, labels, units and allowed values. The form, the input
 validation and the model all read from here, so nothing is written twice.
 
+Numeric variables have two ranges:
+- min / max: what the form accepts (typical adult values).
+- possible_min / possible_max: anything outside this cannot be a real
+  measurement (e.g. cholesterol 0). data_prep.py treats such values as
+  missing. Unusual but real values (e.g. cholesterol 603) are kept.
+
 Codes and units follow the UCI Heart Disease documentation:
 https://archive.ics.uci.edu/dataset/45/heart+disease
 """
@@ -14,6 +20,8 @@ FEATURES = {
         "unit": "years",
         "min": 18,
         "max": 100,
+        "possible_min": 1,
+        "possible_max": 120,
     },
     "sex": {
         "label": "Sex",
@@ -38,6 +46,8 @@ FEATURES = {
         "unit": "mm Hg",
         "min": 80,
         "max": 220,
+        "possible_min": 40,
+        "possible_max": 300,
     },
     "chol": {
         "label": "Serum cholesterol",
@@ -45,6 +55,8 @@ FEATURES = {
         "unit": "mg/dl",
         "min": 100,
         "max": 600,
+        "possible_min": 50,
+        "possible_max": 1000,
     },
     "fbs": {
         "label": "Fasting blood sugar > 120 mg/dl",
@@ -68,6 +80,8 @@ FEATURES = {
         "unit": "bpm",
         "min": 60,
         "max": 220,
+        "possible_min": 30,
+        "possible_max": 250,
     },
     "exang": {
         "label": "Chest pain during exercise",
@@ -76,11 +90,14 @@ FEATURES = {
         "options": {0: "No", 1: "Yes"},
     },
     "oldpeak": {
+        # negative values are real: ST elevation instead of depression
         "label": "ST depression during exercise",
         "type": "numeric",
         "unit": "mm",
-        "min": 0.0,
+        "min": -3.0,
         "max": 7.0,
+        "possible_min": -5.0,
+        "possible_max": 10.0,
     },
     "slope": {
         "label": "Slope of the peak exercise ST segment",
