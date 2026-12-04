@@ -24,7 +24,8 @@ FEATURES = {
         "label": "Resting blood pressure",
         "type": "numeric",          # "numeric" or "categorical"
         "unit": "mm Hg",
-        "min": 80, "max": 220,      # numeric only: plausible range for the form and validation
+        "min": 80, "max": 220,      # numeric only: range the form and validation accept
+        "possible_min": 40, "possible_max": 300,   # outside this = not a real value, NaN in data_prep
     },
     "cp": {
         "label": "Chest pain type",
@@ -43,6 +44,8 @@ TARGET = "target"
 
 Draft: Dec 3 (names, types, rough ranges) · Real: Dec 4 (ranges checked with Zeynep Selin)
 
+`min`/`max` and `possible_min`/`possible_max` are kept apart on purpose: the form can be strict, while unusual but real values in the data (e.g. cholesterol 603 in Hungary, negative `oldpeak` in Switzerland and VA) are not thrown away.
+
 ## 2. `src/data_prep.py` — Damla → Caner
 
 ```python
@@ -51,7 +54,7 @@ X_train, X_test, y_train, y_test = load_clean()
 
 - `X_*`: pandas DataFrame with the columns in `FEATURE_NAMES`, **raw units** (no scaling, no one-hot encoding). Missing values stay as `NaN`.
 - `y_*`: pandas Series of 0/1, named `target`.
-- Cleaning done here: `"?"` → `NaN`, impossible values (e.g. `chol = 0`, `trestbps = 0`) → `NaN`, target made binary, stratified split.
+- Cleaning done here: `"?"` → `NaN`, values outside `possible_min`/`possible_max` (e.g. `chol = 0`, `trestbps = 0`) and unknown category codes → `NaN`, target made binary, stratified split.
 - **Not** done here: imputation, scaling, encoding. These are learned from training data only, so they go inside the model pipeline (see 3). This keeps the test set and the external centres free of leakage, and lets the app pass form values to the model as they are.
 
 ```python
