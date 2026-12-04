@@ -1,5 +1,8 @@
 # SE309-25 · Interactive Clinical Risk Calculator
 
+[![tests](https://github.com/Damla-Demirbilek/SE309-Interactive-Clinical-Risk-Calculator/actions/workflows/tests.yml/badge.svg)](https://github.com/Damla-Demirbilek/SE309-Interactive-Clinical-Risk-Calculator/actions/workflows/tests.yml)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Damla-Demirbilek/SE309-Interactive-Clinical-Risk-Calculator/blob/main/notebooks/project.ipynb)
+
 **Course:** SE309 AI and Data Science for Innovation in Health Science · Fall 2026–27
 **Topic code:** SE309-25   ·   **Working as:** Group (4 members)  
 **Extension (groups of 3+):** usability test with five users · model card  
@@ -47,7 +50,17 @@ We build a calibrated, explainable model that estimates heart-disease risk from 
 
 ## Running the tests
 
-<!-- Hamit — 22 Dec: pytest, CI and Colab badges -->
+<!-- Hamit — 22 Dec: final version -->
+
+From the repository root:
+
+```bash
+pip install -r requirements.txt
+python data/download_data.py      # data is not committed
+python -m pytest -v
+```
+
+GitHub Actions runs the same tests on every pull request to `main` (`.github/workflows/tests.yml`); a PR is merged only when the **tests** check is green.
 
 ## Folder structure
 
