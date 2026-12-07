@@ -1,13 +1,12 @@
-"""Tests for the evaluation metrics (src/evaluate.py) and the ZeroR baseline (src/train.py).
+"""Tests for the evaluation metrics (src/evaluate.py) and the models in src/train.py.
 
-No data download is needed: every test uses small hand-made examples.
+No data download is needed: every test uses small hand-made or random examples.
 Run from the repo root:
     python -m pytest tests/test_model.py
 """
 
 import json
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,11 +14,20 @@ import pandas as pd
 import pytest
 from sklearn.metrics import recall_score
 
-# Make `import src...` work when pytest is started from any folder.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src import evaluate as ev
+from src.schema import FEATURES, FEATURE_NAMES
+from src.train import (
+    PLACEHOLDER_RISK_BANDS,
+    build_logistic_regression,
+    build_metrics_report,
+    build_zero_r,
+    load_split,
+    run_zero_r,
+    train_logistic_regression,
+    train_zero_r,
+)
 
-from src import evaluate as ev  # noqa: E402
-from src.train import build_zero_r, load_split, run_zero_r, train_zero_r  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Hand-made example: 4 patients with disease, 4 without.
 #               TP   TP   FN   TP   TN   FP   TN   TN
@@ -215,3 +223,97 @@ def test_load_split_is_stratified_and_reproducible(tmp_path):
 def test_load_split_explains_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="download_data.py"):
         load_split(tmp_path / "missing.csv")
+
+
+# ------------------------------------------------------- logistic regression
+
+
+def _toy_patients(n=120, seed=0):
+    """Random patients with valid codes and values from schema.py, and a label linked to age and cp."""
+    rng = np.random.default_rng(seed)
+    data = {}
+    for name, info in FEATURES.items():
+        if info["type"] == "numeric":
+            data[name] = rng.uniform(info["min"], info["max"], n).round(1)
+        else:
+            data[name] = rng.choice(list(info["options"]), n).astype(float)
+    X = pd.DataFrame(data)[FEATURE_NAMES]
+    logit = 0.08 * (X["age"] - 55) + 1.2 * (X["cp"] == 4)
+    y = pd.Series((rng.random(n) < 1 / (1 + np.exp(-logit))).astype(int), name="target")
+    return X, y
+
+
+def test_logistic_regression_pipeline_steps():
+    model = build_logistic_regression()
+    assert list(model.named_steps) == ["preprocess", "model"]
+    assert type(model.named_steps["model"]).__name__ == "LogisticRegression"
+
+
+def test_logistic_regression_gives_probabilities_with_missing_values():
+    X, y = _toy_patients()
+    X.loc[:10, ["ca", "thal", "chol"]] = np.nan  # missing values, as in the UCI files
+    model = train_logistic_regression(X, y)
+
+    risk = model.predict_proba(X)[:, 1]
+    assert risk.shape == (len(X),)
+    assert ((risk >= 0) & (risk <= 1)).all()
+
+
+def test_logistic_regression_handles_one_patient_and_unseen_code():
+    X, y = _toy_patients()
+    model = train_logistic_regression(X, y)
+
+    patient = X.iloc[[0]].copy()
+    patient["thal"] = 99.0  # code never seen in training: ignored, no error
+    patient["ca"] = np.nan
+    risk = model.predict_proba(patient)[:, 1]
+    assert 0.0 <= risk[0] <= 1.0
+
+
+def test_logistic_regression_uses_schema_column_order():
+    X, y = _toy_patients()
+    model = train_logistic_regression(X[FEATURE_NAMES[::-1]], y)  # columns in another order
+    assert list(model.feature_names_in_) == FEATURE_NAMES
+
+
+# ------------------------------------------------------------- metrics.json
+
+
+def _report():
+    model = ev.evaluate([1, 0, 1, 0], [0.9, 0.2, 0.6, 0.4])
+    zero_r = {"model": "zero_r", **ev.evaluate([1, 0, 1, 0], [0.4, 0.4, 0.4, 0.4])}
+    return build_metrics_report("logistic_regression", model, zero_r, note="test")
+
+
+def test_metrics_report_structure():
+    report = _report()
+    assert report["model"] == "logistic_regression"
+    for key in ev.METRIC_KEYS:
+        assert key in report
+        assert key in report["zero_r"]
+    assert "model" not in report["zero_r"]
+    assert report["risk_bands"] == PLACEHOLDER_RISK_BANDS
+    assert report["sklearn_version"]
+    assert report["note"] == "test"
+
+
+def test_metrics_report_saves_as_valid_json(tmp_path):
+    path = ev.save_metrics(_report(), tmp_path / "metrics.json")
+    loaded = json.loads(path.read_text())
+    assert loaded["zero_r"]["ppv"] is None  # ZeroR never predicts disease
+    assert loaded["roc_auc"] == pytest.approx(1.0)
+
+
+def test_committed_metrics_json_follows_the_interface():
+    """models/metrics.json is what the app and the report read (docs/interfaces.md, section 4)."""
+    metrics = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())
+    for key in ("model", *ev.METRIC_KEYS):
+        assert key in metrics, key
+    for key in ("roc_auc", "pr_auc", "brier", "sensitivity", "specificity", "ppv", "npv"):
+        assert 0.0 <= metrics[key] <= 1.0, key
+    assert metrics["n_test"] > 0
+    bands = metrics["risk_bands"]
+    assert 0.0 < bands["low_max"] < bands["high_min"] < 1.0
+    # The model has to beat the baseline.
+    assert metrics["roc_auc"] > metrics["zero_r"]["roc_auc"]
+    assert metrics["brier"] < metrics["zero_r"]["brier"]
