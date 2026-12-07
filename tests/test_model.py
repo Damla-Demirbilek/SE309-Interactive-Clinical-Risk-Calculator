@@ -317,3 +317,48 @@ def test_committed_metrics_json_follows_the_interface():
     # The model has to beat the baseline.
     assert metrics["roc_auc"] > metrics["zero_r"]["roc_auc"]
     assert metrics["brier"] < metrics["zero_r"]["brier"]
+
+
+# -------------------------------------------------------------- cross-validation
+
+from src.train import cross_validate, format_cv, make_folds  # noqa: E402
+
+
+def test_folds_are_stratified_and_cover_every_patient():
+    X, y = _toy_patients(n=100)
+    seen = []
+    for _, val_idx in make_folds().split(X, y):
+        seen.extend(val_idx)
+        assert abs(y.iloc[val_idx].mean() - y.mean()) < 0.05
+    assert sorted(seen) == list(range(100))  # every patient is held out exactly once
+
+
+def test_cross_validate_returns_folds_summary_and_oof_risk():
+    X, y = _toy_patients(n=150)
+    result = cross_validate(build_logistic_regression(), X, y)
+
+    assert len(result["folds"]) == 5
+    assert set(result["mean"]) == set(result["std"])
+    assert "roc_auc" in result["mean"] and "n_test" not in result["mean"]
+    assert sum(fold["n_test"] for fold in result["folds"]) == 150
+    oof = result["oof_risk"]
+    assert oof.shape == (150,) and not np.isnan(oof).any()
+    assert ((oof >= 0) & (oof <= 1)).all()
+
+
+def test_cross_validate_is_reproducible_and_does_not_change_the_estimator():
+    X, y = _toy_patients(n=120)
+    estimator = build_logistic_regression()
+    first = cross_validate(estimator, X, y)
+    second = cross_validate(estimator, X, y)
+    assert np.allclose(first["oof_risk"], second["oof_risk"])
+    assert not hasattr(estimator.named_steps["model"], "coef_")  # only clones were fitted
+
+
+def test_cross_validate_zero_r_baseline():
+    X, _ = _toy_patients(n=100)
+    y = pd.Series([1] * 30 + [0] * 70, name="target")  # minority with disease, as in Cleveland
+    result = cross_validate(build_zero_r(), X, y)
+    assert result["mean"]["roc_auc"] == pytest.approx(0.5)
+    assert math.isnan(result["mean"]["ppv"])  # never predicts disease in any fold
+    assert "n/a" in format_cv("ZeroR", result)
