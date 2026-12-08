@@ -1,0 +1,217 @@
+"""Tests for the evaluation metrics (src/evaluate.py) and the ZeroR baseline (src/train.py).
+
+No data download is needed: every test uses small hand-made examples.
+Run from the repo root:
+    python -m pytest tests/test_model.py
+"""
+
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from sklearn.metrics import recall_score
+
+# Make `import src...` work when pytest is started from any folder.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src import evaluate as ev  # noqa: E402
+from src.train import build_zero_r, load_split, run_zero_r, train_zero_r  # noqa: E402
+
+# Hand-made example: 4 patients with disease, 4 without.
+#               TP   TP   FN   TP   TN   FP   TN   TN
+Y_TRUE = [1, 1, 1, 1, 0, 0, 0, 0]
+Y_PRED = [1, 1, 0, 1, 0, 1, 0, 0]
+# -> TP = 3, FN = 1, TN = 3, FP = 1
+
+
+# ----------------------------------------------------- confusion-based metrics
+
+
+def test_confusion_counts():
+    assert ev.confusion_counts(Y_TRUE, Y_PRED) == {"tp": 3, "fp": 1, "tn": 3, "fn": 1}
+
+
+def test_metrics_from_labels_match_hand_calculation():
+    assert ev.sensitivity(Y_TRUE, Y_PRED) == pytest.approx(3 / 4)
+    assert ev.specificity(Y_TRUE, Y_PRED) == pytest.approx(3 / 4)
+    assert ev.ppv(Y_TRUE, Y_PRED) == pytest.approx(3 / 4)
+    assert ev.npv(Y_TRUE, Y_PRED) == pytest.approx(3 / 4)
+    assert ev.accuracy(Y_TRUE, Y_PRED) == pytest.approx(6 / 8)
+
+
+def test_asymmetric_example():
+    y_true = [1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+    y_pred = [1, 0, 0, 1, 1, 0, 0, 0, 0, 0]  # TP 1, FN 2, FP 2, TN 5
+    assert ev.sensitivity(y_true, y_pred) == pytest.approx(1 / 3)
+    assert ev.specificity(y_true, y_pred) == pytest.approx(5 / 7)
+    assert ev.ppv(y_true, y_pred) == pytest.approx(1 / 3)
+    assert ev.npv(y_true, y_pred) == pytest.approx(5 / 7)
+
+
+def test_sensitivity_and_specificity_agree_with_sklearn():
+    rng = np.random.default_rng(42)
+    y_true = rng.integers(0, 2, 200)
+    y_pred = rng.integers(0, 2, 200)
+    assert ev.sensitivity(y_true, y_pred) == pytest.approx(recall_score(y_true, y_pred, pos_label=1))
+    assert ev.specificity(y_true, y_pred) == pytest.approx(recall_score(y_true, y_pred, pos_label=0))
+
+
+def test_undefined_metrics_are_nan():
+    # The model never predicts disease -> PPV has no denominator.
+    assert math.isnan(ev.ppv([1, 0, 0], [0, 0, 0]))
+    # No patient with disease -> sensitivity has no denominator.
+    assert math.isnan(ev.sensitivity([0, 0, 0], [0, 1, 0]))
+
+
+def test_to_labels_uses_greater_or_equal():
+    assert ev.to_labels([0.2, 0.5, 0.7]).tolist() == [0, 1, 1]
+    assert ev.to_labels([0.2, 0.5, 0.7], threshold=0.6).tolist() == [0, 0, 1]
+
+
+# ------------------------------------------------- probability-based metrics
+
+
+def test_roc_auc_perfect_reversed_and_constant():
+    y = [0, 0, 1, 1]
+    assert ev.roc_auc(y, [0.1, 0.2, 0.8, 0.9]) == pytest.approx(1.0)
+    assert ev.roc_auc(y, [0.9, 0.8, 0.2, 0.1]) == pytest.approx(0.0)
+    assert ev.roc_auc(y, [0.5, 0.5, 0.5, 0.5]) == pytest.approx(0.5)
+
+
+def test_roc_auc_is_nan_with_one_class():
+    assert math.isnan(ev.roc_auc([1, 1, 1], [0.2, 0.5, 0.9]))
+
+
+def test_pr_auc():
+    assert ev.pr_auc([0, 0, 1, 1], [0.1, 0.2, 0.8, 0.9]) == pytest.approx(1.0)
+    # Constant scores: average precision equals the share of positives.
+    assert ev.pr_auc([0, 0, 0, 1], [0.3, 0.3, 0.3, 0.3]) == pytest.approx(0.25)
+    assert math.isnan(ev.pr_auc([0, 0, 0], [0.1, 0.2, 0.3]))
+
+
+def test_brier():
+    assert ev.brier([0, 1], [0.0, 1.0]) == pytest.approx(0.0)
+    assert ev.brier([0, 1], [0.5, 0.5]) == pytest.approx(0.25)
+    assert ev.brier([0, 1], [1.0, 0.0]) == pytest.approx(1.0)
+    assert ev.brier([1, 0, 1], [0.8, 0.3, 0.6]) == pytest.approx((0.04 + 0.09 + 0.16) / 3)
+
+
+# ------------------------------------------------------------- input checks
+
+
+@pytest.mark.parametrize(
+    "y_true, y_prob",
+    [
+        ([0, 1, 2], [0.1, 0.2, 0.3]),  # label that is not 0/1
+        ([0, 1], [0.1, 0.2, 0.3]),  # different lengths
+        ([0, 1], [0.1, 1.2]),  # probability above 1
+        ([0, 1], [-0.1, 0.5]),  # probability below 0
+        ([0, 1], [0.1, float("nan")]),  # missing probability
+        ([], []),  # nothing to evaluate
+    ],
+)
+def test_bad_input_raises(y_true, y_prob):
+    with pytest.raises(ValueError):
+        ev.evaluate(y_true, y_prob)
+
+
+# ------------------------------------------------- evaluate() and metrics.json
+
+
+def test_evaluate_returns_interface_keys():
+    metrics = ev.evaluate(Y_TRUE, [0.9, 0.8, 0.4, 0.7, 0.1, 0.6, 0.2, 0.3])
+    assert tuple(metrics) == ev.METRIC_KEYS
+    assert metrics["n_test"] == 8
+    assert metrics["threshold"] == 0.5
+    # Same probabilities thresholded at 0.5 give Y_PRED.
+    assert metrics["sensitivity"] == pytest.approx(3 / 4)
+    for key in ("roc_auc", "pr_auc", "brier", "sensitivity", "specificity", "ppv", "npv", "accuracy"):
+        assert 0.0 <= metrics[key] <= 1.0
+
+
+def test_evaluate_accepts_pandas_input():
+    y = pd.Series([0, 1, 1, 0], name="target")
+    p = pd.Series([0.2, 0.7, 0.6, 0.4])
+    assert ev.evaluate(y, p)["accuracy"] == pytest.approx(1.0)
+
+
+def test_save_metrics_writes_valid_json_with_null(tmp_path):
+    metrics = {"model": "zero_r", **ev.evaluate([1, 0, 0, 1], [0.0, 0.0, 0.0, 0.0])}
+    path = ev.save_metrics(metrics, tmp_path / "models" / "metrics.json")
+
+    text = path.read_text()
+    assert "NaN" not in text
+    loaded = json.loads(text)
+    assert loaded["ppv"] is None  # never predicts disease
+    assert loaded["model"] == "zero_r"
+    assert loaded["n_test"] == 4
+
+
+# ---------------------------------------------------------------- ZeroR baseline
+
+
+def _toy_data(n=100, share_positive=0.3, seed=0):
+    rng = np.random.default_rng(seed)
+    X = pd.DataFrame({"age": rng.integers(30, 80, n), "chol": rng.integers(150, 350, n)})
+    y = pd.Series((rng.random(n) < share_positive).astype(int), name="target")
+    return X, y
+
+
+def test_zero_r_is_a_dummy_classifier():
+    model = build_zero_r()
+    assert type(model).__name__ == "DummyClassifier"
+    assert model.strategy == "prior"
+
+
+def test_zero_r_predicts_majority_class_with_training_prevalence():
+    X, y = _toy_data()
+    model = train_zero_r(X, y)
+
+    majority = int(y.mean() >= 0.5)
+    assert set(model.predict(X)) == {majority}
+    risk = model.predict_proba(X)[:, 1]
+    assert np.allclose(risk, y.mean())
+
+
+def test_zero_r_metrics_show_why_accuracy_is_not_enough():
+    X, y = _toy_data(n=200, share_positive=0.3)
+    X_train, X_test, y_train, y_test = X[:150], X[150:], y[:150], y[150:]
+    metrics = run_zero_r(X_train, X_test, y_train, y_test)
+
+    assert metrics["model"] == "zero_r"
+    assert metrics["sensitivity"] == 0.0  # finds no patient with disease
+    assert metrics["specificity"] == 1.0
+    assert metrics["roc_auc"] == pytest.approx(0.5)
+    assert metrics["accuracy"] == pytest.approx(1 - y_test.mean())
+    assert math.isnan(metrics["ppv"])
+
+
+def test_load_split_is_stratified_and_reproducible(tmp_path):
+    rng = np.random.default_rng(1)
+    raw = pd.DataFrame({
+        "age": rng.integers(30, 80, 100),
+        "ca": ["?" if i % 10 == 0 else "0.0" for i in range(100)],
+        "num": [0] * 54 + [1] * 20 + [2] * 14 + [3] * 8 + [4] * 4,
+    })
+    csv = tmp_path / "heart_cleveland.csv"
+    raw.to_csv(csv, index=False)
+
+    X_train, X_test, y_train, y_test = load_split(csv)
+    assert len(X_test) == 25 and len(X_train) == 75
+    assert "num" not in X_train.columns
+    assert y_train.name == "target" and set(y_train) <= {0, 1}
+    assert X_train["ca"].isna().any()  # "?" read as missing
+    # Stratified: 46 of 100 have disease (num > 0); 25% of them is 11.5, so 11 or 12 go to test.
+    assert y_test.sum() in (11, 12)
+    assert y_train.sum() + y_test.sum() == 46
+    # Seed 42: the same rows every time.
+    assert load_split(csv)[1].index.equals(X_test.index)
+
+
+def test_load_split_explains_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError, match="download_data.py"):
+        load_split(tmp_path / "missing.csv")
