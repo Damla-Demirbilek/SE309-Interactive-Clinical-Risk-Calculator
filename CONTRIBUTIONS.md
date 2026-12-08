@@ -32,7 +32,11 @@ Each member keeps their own section up to date from their own account (add a lin
 **Main files / parts:** `app/app.py`, `app/validation.py`, `app/pages/about_limits.py`, `tests/test_validation.py`; notebook §8; report: abstract, app and validation method, limitations, conclusion.
 
 **Done so far:**
--
+- 2026-12-02 — Streamlit app skeleton (`app/app.py`)
+- 2026-12-03 — `app/validation.py`: type and range checks, rules read from `src/schema.py`
+- 2026-12-04 — reviewed the final schema ranges and Hamit's CI, requirements and Colab PRs
+- 2026-12-08 — `tests/test_validation.py` (35 tests) and numpy fix in `validate()`
+- 2026-12-08 — form built from `src/schema.py` (13 fields, units, ranges, help texts) and the "not a diagnostic tool" warning
 
 ## Hamit İşcioğlu — @hamitiscioglu-cmd (230201073)
 
@@ -41,7 +45,9 @@ Each member keeps their own section up to date from their own account (add a lin
 **Main files / parts:** `src/explain.py`, `tests/test_explain.py`, `tests/test_end_to_end.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`, `video.md`; notebook setup cell and the explainability part of §7; report: explanation and usability method and results.
 
 **Done so far:**
--
+- 2026-12-04 — CI: GitHub Actions runs pytest on every PR (`.github/workflows/tests.yml`, `conftest.py`, `tests/test_smoke.py`)
+- 2026-12-04 — `requirements.txt` with pinned versions (same as Colab)
+- 2026-12-04 — `notebooks/project.ipynb` setup cell; CI and "Open in Colab" badges in the README
 
 ## Code review ring
 
