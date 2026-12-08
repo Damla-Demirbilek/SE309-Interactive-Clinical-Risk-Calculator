@@ -44,7 +44,9 @@ Each member keeps their own section up to date from their own account (add a lin
 **Main files / parts:** `src/explain.py`, `tests/test_explain.py`, `tests/test_end_to_end.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`, `video.md`; notebook setup cell and the explainability part of §7; report: explanation and usability method and results.
 
 **Done so far:**
--
+- 2026-12-04 — CI: GitHub Actions runs pytest on every PR (`.github/workflows/tests.yml`, `conftest.py`, `tests/test_smoke.py`)
+- 2026-12-04 — `requirements.txt` with pinned versions (same as Colab)
+- 2026-12-04 — `notebooks/project.ipynb` setup cell; CI and "Open in Colab" badges in the README
 
 ## Code review ring
 
