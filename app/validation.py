@@ -7,6 +7,7 @@ written again here.
 """
 
 import math
+import numbers
 import os
 import sys
 
@@ -19,7 +20,8 @@ def _is_number(value):
     # bool is a subclass of int, but True/False is not a valid number here
     if isinstance(value, bool):
         return False
-    return isinstance(value, (int, float)) and not math.isnan(value)
+        # numbers.Real also accepts numpy numbers (e.g. np.int64 from a DataFrame row)
+    return isinstance(value, numbers.Real) and not math.isnan(value)
 
 
 def _format(value):

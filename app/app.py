@@ -1,22 +1,32 @@
-"""Interactive Clinical Risk Calculator - Streamlit app (skeleton).
+"""Interactive Clinical Risk Calculator - Streamlit app.
 
 Run from the repo root:
     streamlit run app/app.py
 """
 
+import os
+import sys
+
 import streamlit as st
+
+# app/ is on the path when started with "streamlit run app/app.py",
+# the repo root is added so that src/ can be imported too
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+
+from src.schema import FEATURES  # noqa: E402
+from validation import validate  # noqa: E402
 
 APP_TITLE = "Interactive Clinical Risk Calculator"
 DISCLAIMER = (
     "This tool is for educational purposes only. "
-    "It is not a diagnostic or treatment tool."
+    "It is not a diagnostic or treatment tool and must not be used for medical decisions."
 )
 
 
 def show_header():
     st.title(APP_TITLE)
     st.caption("SE309-25 · Heart disease risk estimation (UCI Heart Disease, Cleveland)")
-    st.warning(DISCLAIMER)
+    st.warning(DISCLAIMER, icon="⚠️")
 
 
 def show_sidebar():
@@ -29,27 +39,85 @@ def show_sidebar():
     st.sidebar.info("Model: not connected yet")
 
 
-def patient_form():
-    """Return the form values as a dict, or None if the form was not submitted.
+def help_text(info):
+    # shown when the user hovers over the "?" next to a field
+    if info["type"] == "numeric":
+        unit = f" {info['unit']}" if info["unit"] else ""
+        return f"Allowed range: {info['min']:g} to {info['max']:g}{unit}."
+    return "Choose one option."
 
-    The real fields will be generated from src/schema.py.
+
+def numeric_field(name, info):
+    label = info["label"]
+    if info["unit"]:
+        label = f"{label} ({info['unit']})"
+
+    # whole-number fields use step 1, decimal fields (oldpeak) use step 0.1
+    is_int = isinstance(info["min"], int) and isinstance(info["max"], int)
+    step = 1 if is_int else 0.1
+
+    return st.number_input(
+        label,
+        min_value=info["min"],
+        max_value=info["max"],
+        value=None,
+        step=step,
+        help=help_text(info),
+        key=name,
+    )
+
+
+def categorical_field(name, info):
+    options = list(info["options"])
+    return st.selectbox(
+        info["label"],
+        options,
+        index=None,
+        format_func=lambda code: info["options"][code],
+        placeholder="Choose an option",
+        help=help_text(info),
+        key=name,
+    )
+
+
+def patient_form():
+    """Build the form from src/schema.py.
+
+    Returns the values as a dict with the keys in FEATURE_NAMES,
+    or None if the form was not submitted.
     """
     with st.form("patient_form"):
         st.subheader("Patient information")
-        age = st.number_input("Age (years)", min_value=0, max_value=120, value=50)
-        sex = st.selectbox("Sex", ["Female", "Male"])
-        submitted = st.form_submit_button("Calculate risk")
+        left, right = st.columns(2)
+        patient = {}
+
+        for i, (name, info) in enumerate(FEATURES.items()):
+            column = left if i % 2 == 0 else right
+            with column:
+                if info["type"] == "numeric":
+                    patient[name] = numeric_field(name, info)
+                else:
+                    patient[name] = categorical_field(name, info)
+
+        submitted = st.form_submit_button("Calculate risk", type="primary")
 
     if not submitted:
         return None
-    return {"age": age, "sex": 1 if sex == "Male" else 0}
+    return patient
+
+
+def show_errors(errors):
+    st.error("Please correct the following fields:")
+    for error in errors:
+        st.markdown(f"- {error}")
 
 
 def show_result(patient):
     st.subheader("Result")
-    st.write("Received input:", patient)
     st.info("Risk calculation will be added when the model is ready.")
-    st.warning(DISCLAIMER)
+    with st.expander("Entered values"):
+        st.json(patient)
+    st.warning(DISCLAIMER, icon="⚠️")
 
 
 def main():
@@ -58,8 +126,14 @@ def main():
     show_sidebar()
 
     patient = patient_form()
-    if patient is not None:
+    if patient is None:
+        return
+
+    is_valid, errors = validate(patient)
+    if is_valid:
         show_result(patient)
+    else:
+        show_errors(errors)
 
 
 if __name__ == "__main__":
