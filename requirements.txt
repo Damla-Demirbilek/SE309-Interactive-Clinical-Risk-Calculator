@@ -1,0 +1,19 @@
+# Pinned versions so Colab, CI and our laptops give the same results.
+# numpy/pandas/scikit-learn/matplotlib match the Google Colab runtime (Python 3.12),
+# so the notebook's setup cell does not need a runtime restart.
+# Owner: Hamit — change a version only in a PR, and say why in docs/decisions.md.
+
+# Data and modelling
+numpy==2.0.2
+pandas==2.2.2
+scikit-learn==1.6.1
+joblib==1.4.2
+
+# Figures
+matplotlib==3.10.0
+
+# App
+streamlit==1.50.0
+
+# Tests
+pytest==8.3.5
