@@ -3,11 +3,13 @@
 - ZeroR baseline: every model is compared with it, so we can show that the
   model learns more than "always predict the most common class".
 - Draft logistic regression: a quick first model so the app, the
-  explanations and the external validation can start. Hyperparameters are
-  chosen with 5-fold CV and the tree models are compared next (9-10 Dec).
+  explanations and the external validation can start.
+- 5-fold stratified cross-validation on the training set only. Models and
+  settings are compared with it; the test set is used once, at the end.
 
 Run from the repo root, after `python data/download_data.py`:
     python -m src.train          # print the test metrics
+    python -m src.train --cv     # also print 5-fold CV results on the training set
     python -m src.train --save   # also write models/risk_model.joblib and models/metrics.json
 """
 
@@ -16,21 +18,24 @@ import json
 from pathlib import Path
 
 import joblib
-import sklearn
+import numpy as np
 import pandas as pd
+import sklearn
+from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from src.evaluate import evaluate, save_metrics
+from src.evaluate import METRIC_KEYS, evaluate, save_metrics
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, NUMERIC_FEATURES
 
 SEED = 42
 TEST_SIZE = 0.25  # docs/interfaces.md, shared settings
+N_FOLDS = 5
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CLEVELAND_CSV = REPO_ROOT / "data" / "heart_cleveland.csv"
@@ -129,6 +134,59 @@ def load_split(path=CLEVELAND_CSV):
     return train_test_split(X, y, test_size=TEST_SIZE, stratify=y, random_state=SEED)
 
 
+# ----------------------------------------------------- cross-validation
+
+
+def make_folds(n_splits=N_FOLDS):
+    """Stratified folds: every fold keeps the share of patients with heart disease."""
+    return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=SEED)
+
+
+def cross_validate(estimator, X_train, y_train, n_splits=N_FOLDS, threshold=0.5):
+    """5-fold stratified CV on the training data only.
+
+    Each fold fits a fresh copy of `estimator` (the whole Pipeline, so imputation
+    and scaling are learned again inside every fold: no leakage) and scores the
+    held-out part with evaluate().
+
+    Returns a dict:
+    - "folds": the metrics of every fold
+    - "mean" / "std": average and spread over the folds (NaN folds skipped)
+    - "oof_risk": out-of-fold risk for every training patient, in the order of
+      X_train. Used later for calibration and the subgroup results (17 Dec),
+      where the test set is too small.
+    """
+    X = X_train[FEATURE_NAMES].reset_index(drop=True)
+    y = pd.Series(np.asarray(y_train), name="target")
+    oof_risk = np.full(len(y), np.nan)
+    folds = []
+
+    for train_idx, val_idx in make_folds(n_splits).split(X, y):
+        model = clone(estimator).fit(X.iloc[train_idx], y.iloc[train_idx])
+        risk = model.predict_proba(X.iloc[val_idx])[:, 1]
+        oof_risk[val_idx] = risk
+        folds.append(evaluate(y.iloc[val_idx], risk, threshold))
+
+    summary_keys = [key for key in METRIC_KEYS if key not in ("threshold", "n_test")]
+    table = pd.DataFrame(folds)[summary_keys]
+    return {
+        "folds": folds,
+        "mean": table.mean(skipna=True).to_dict(),
+        "std": table.std(ddof=1, skipna=True).to_dict(),
+        "oof_risk": oof_risk,
+    }
+
+
+def format_cv(name, result):
+    """One readable line per metric: mean ± sd over the folds."""
+    lines = [f"{name} ({len(result['folds'])}-fold CV on the training set)"]
+    for key, mean in result["mean"].items():
+        sd = result["std"][key]
+        value = "  n/a" if np.isnan(mean) else f"{mean:.3f} ± {sd:.3f}"
+        lines.append(f"  {key:<12} {value}")
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------- metrics.json
 
 
@@ -149,14 +207,19 @@ def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=N
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train ZeroR and the logistic regression, print test metrics.")
+    parser = argparse.ArgumentParser(description="Train ZeroR and the logistic regression, print CV and test metrics.")
     parser.add_argument("--data", default=CLEVELAND_CSV, help="path to heart_cleveland.csv")
     parser.add_argument("--save", action="store_true", help="write models/risk_model.joblib and models/metrics.json")
+    parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
     args = parser.parse_args()
 
     X_train, X_test, y_train, y_test = load_split(args.data)
     print(f"Train: {len(y_train)} patients ({y_train.mean():.1%} with heart disease)")
     print(f"Test:  {len(y_test)} patients ({y_test.mean():.1%} with heart disease)")
+
+    if args.cv:
+        print(format_cv("ZeroR", cross_validate(build_zero_r(), X_train, y_train)))
+        print(format_cv("Logistic regression", cross_validate(build_logistic_regression(), X_train, y_train)))
 
     zero_r = run_zero_r(X_train, X_test, y_train, y_test)
     model = train_logistic_regression(X_train, y_train)
