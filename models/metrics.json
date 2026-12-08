@@ -1,0 +1,31 @@
+{
+  "model": "logistic_regression",
+  "threshold": 0.5,
+  "roc_auc": 0.9442508710801394,
+  "pr_auc": 0.9426961982731688,
+  "brier": 0.09441090219330261,
+  "sensitivity": 0.8571428571428571,
+  "specificity": 0.8536585365853658,
+  "ppv": 0.8333333333333334,
+  "npv": 0.875,
+  "accuracy": 0.8552631578947368,
+  "n_test": 76,
+  "zero_r": {
+    "threshold": 0.5,
+    "roc_auc": 0.5,
+    "pr_auc": 0.4605263157894737,
+    "brier": 0.24844747617846266,
+    "sensitivity": 0.0,
+    "specificity": 1.0,
+    "ppv": null,
+    "npv": 0.5394736842105263,
+    "accuracy": 0.5394736842105263,
+    "n_test": 76
+  },
+  "risk_bands": {
+    "low_max": 0.2,
+    "high_min": 0.5
+  },
+  "sklearn_version": "1.6.1",
+  "note": "Draft: logistic regression with default settings on the raw Cleveland data. Real version on 11 Dec, calibrated on 15 Dec. Risk bands are placeholders until 16 Dec."
+}
