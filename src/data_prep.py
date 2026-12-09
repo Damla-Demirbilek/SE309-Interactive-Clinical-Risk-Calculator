@@ -1,8 +1,9 @@
 """Load the Cleveland data and split it into train and test sets.
 
 Steps: read the CSV ("?" -> NaN), turn values that cannot be real into NaN,
-make the binary target and split. Loading the three external centres with
-the same rules comes next (load_external).
+make the binary target and split. The three external centres (Hungary,
+Switzerland, VA Long Beach) are cleaned with the same rules but not split:
+they are only used for external validation.
 
 Imputation, scaling and encoding are not done here; they belong to the
 model pipeline (see docs/decisions.md).
@@ -23,6 +24,11 @@ from src.schema import (
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 CLEVELAND_CSV = DATA_DIR / "heart_cleveland.csv"
+EXTERNAL_CSV = {
+    "hungary": DATA_DIR / "external" / "heart_hungary.csv",
+    "switzerland": DATA_DIR / "external" / "heart_switzerland.csv",
+    "va": DATA_DIR / "external" / "heart_va.csv",
+}
 
 TEST_SIZE = 0.25
 RANDOM_STATE = 42
@@ -80,6 +86,18 @@ def load_clean(path=CLEVELAND_CSV):
     )
 
 
+def load_external(centre, path=None):
+    """Return X, y for one external centre: "hungary", "switzerland" or "va".
+
+    Same cleaning as Cleveland, no split. The model is never trained on
+    these patients.
+    """
+    if centre not in EXTERNAL_CSV:
+        raise ValueError(f"Unknown centre {centre!r}, choose from {list(EXTERNAL_CSV)}")
+    df = make_target(clean_values(load_raw(path or EXTERNAL_CSV[centre])))
+    return df[FEATURE_NAMES], df[TARGET]
+
+
 if __name__ == "__main__":
     raw = load_raw()
     print(f"values set to NaN by clean_values: {count_cleaned(raw, clean_values(raw)) or 'none'}")
@@ -87,3 +105,11 @@ if __name__ == "__main__":
     print(f"train: {X_train.shape}, test: {X_test.shape}")
     print(f"disease rate - train: {y_train.mean():.2f}, test: {y_test.mean():.2f}")
     print(f"missing values in train:\n{X_train.isna().sum()[lambda s: s > 0]}")
+
+    for centre, path in EXTERNAL_CSV.items():
+        if not path.exists():
+            continue
+        raw = load_raw(path)
+        X, y = load_external(centre)
+        print(f"\n{centre}: {X.shape}, disease rate {y.mean():.2f}")
+        print(f"  values set to NaN by clean_values: {count_cleaned(raw, clean_values(raw)) or 'none'}")
