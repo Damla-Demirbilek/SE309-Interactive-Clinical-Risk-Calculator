@@ -79,7 +79,7 @@ def test_error_message_shows_range_and_unit():
 
 # --- wrong type ---
 
-@pytest.mark.parametrize("bad_value", ["abc", "54", None, True, float("nan"), [54]])
+@pytest.mark.parametrize("bad_value", ["abc", "54", True, [54]])
 def test_non_number_is_rejected(bad_value):
     patient = valid_patient()
     patient["age"] = bad_value
@@ -124,3 +124,72 @@ def test_unknown_field_is_reported():
     is_valid, errors = validate(patient)
     assert is_valid is False
     assert errors == ["Unknown field: weight."]
+
+
+# --- missing fields ---
+
+def test_missing_field_is_reported():
+    patient = valid_patient()
+    del patient["chol"]
+    is_valid, errors = validate(patient)
+    assert is_valid is False
+    assert errors == ["Serum cholesterol is required."]
+
+
+@pytest.mark.parametrize("empty", [None, float("nan"), np.nan])
+def test_empty_value_is_reported_as_missing(empty):
+    # an empty form field gives None, an empty DataFrame cell gives NaN
+    patient = valid_patient()
+    patient["thal"] = empty
+    is_valid, errors = validate(patient)
+    assert is_valid is False
+    assert errors == ["Thallium stress test result is required."]
+
+
+def test_empty_form_lists_every_field():
+    is_valid, errors = validate({})
+    assert is_valid is False
+    assert errors == [f"{info['label']} is required." for info in FEATURES.values()]
+
+
+# --- impossible values ---
+
+@pytest.mark.parametrize("name", [n for n, i in FEATURES.items() if i["type"] == "numeric"])
+def test_impossible_value_is_rejected(name):
+    info = FEATURES[name]
+    for value in (info["possible_min"] - 1, info["possible_max"] + 1):
+        patient = valid_patient()
+        patient[name] = value
+        is_valid, errors = validate(patient)
+        assert is_valid is False
+        assert len(errors) == 1
+        assert errors[0].startswith(info["label"])
+        assert "is not a possible value" in errors[0]
+
+
+def test_impossible_message_shows_the_value():
+    # cholesterol 0 is the typical "missing value in disguise" in the data
+    patient = valid_patient()
+    patient["chol"] = 0
+    _, errors = validate(patient)
+    assert errors == [
+        "Serum cholesterol of 0 mg/dl is not a possible value. "
+        "Please check for a typing error."
+    ]
+
+
+def test_unusual_but_possible_value_gets_range_message():
+    # 700 is possible (data has 603) but the form accepts at most 600
+    patient = valid_patient()
+    patient["chol"] = 700
+    _, errors = validate(patient)
+    assert "must be between" in errors[0]
+
+
+def test_errors_follow_form_order():
+    patient = valid_patient()
+    patient["thal"] = None
+    patient["age"] = 0
+    _, errors = validate(patient)
+    assert errors[0].startswith("Age")
+    assert errors[1].startswith("Thallium")
