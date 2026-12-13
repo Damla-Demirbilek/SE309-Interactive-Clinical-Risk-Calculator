@@ -24,9 +24,10 @@ import sklearn
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -41,6 +42,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = REPO_ROOT / "models"
 MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
+COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
 
 # Placeholder cut-offs for the low / medium / high risk bands, so the app can
 # already read them from metrics.json. The real ones are chosen on 16 Dec.
@@ -115,6 +117,25 @@ def train_logistic_regression(X_train, y_train):
     return build_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
 
 
+# ------------------------------------------------------------ tree models
+
+
+def build_random_forest():
+    """Random forest with the same preprocessing. Only used for comparison."""
+    return Pipeline([
+        ("preprocess", build_preprocessor()),
+        ("model", RandomForestClassifier(n_estimators=300, random_state=SEED)),
+    ])
+
+
+def build_gradient_boosting():
+    """Gradient boosting with the same preprocessing. Only used for comparison."""
+    return Pipeline([
+        ("preprocess", build_preprocessor()),
+        ("model", GradientBoostingClassifier(random_state=SEED)),
+    ])
+
+
 # ----------------------------------------------------- cross-validation
 
 
@@ -165,6 +186,72 @@ def format_cv(name, result):
         sd = result["std"][key]
         value = "  n/a" if np.isnan(mean) else f"{mean:.3f} ± {sd:.3f}"
         lines.append(f"  {key:<12} {value}")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------ model comparison
+
+# Settings tried for each model. The grids are small on purpose: with 227
+# training patients a large search mostly finds noise.
+MODEL_GRIDS = {
+    "logistic_regression": (build_logistic_regression, {
+        "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
+    }),
+    "random_forest": (build_random_forest, {
+        "model__max_depth": [3, 5, None],
+        "model__min_samples_leaf": [1, 5, 10],
+    }),
+    "gradient_boosting": (build_gradient_boosting, {
+        "model__n_estimators": [50, 100, 200],
+        "model__learning_rate": [0.03, 0.1],
+        "model__max_depth": [1, 2, 3],
+    }),
+}
+
+
+def tune(name, X_train, y_train, grids=None):
+    """Pick the settings of one model with 5-fold CV on the training set.
+
+    The Brier score decides, because the app shows the risk as a percentage:
+    the probability itself has to be good, not only the ranking (ROC-AUC).
+    Returns the unfitted pipeline with the best settings, and those settings.
+    """
+    build, grid = (grids or MODEL_GRIDS)[name]
+    search = GridSearchCV(build(), grid, scoring="neg_brier_score", cv=make_folds(), refit=False)
+    search.fit(X_train[FEATURE_NAMES], y_train)
+    return build().set_params(**search.best_params_), search.best_params_
+
+
+def compare_models(X_train, y_train, grids=None):
+    """Tune every model, then score ZeroR and the tuned models on the same folds.
+
+    Uses the training set only. The scores of the tuned models are slightly
+    optimistic, because the same folds chose the settings.
+    Returns {model name: {"settings", "mean", "std"}}.
+    """
+    grids = grids or MODEL_GRIDS
+    candidates = {"zero_r": (build_zero_r(), {})}
+    for name in grids:
+        candidates[name] = tune(name, X_train, y_train, grids)
+
+    results = {}
+    for name, (estimator, settings) in candidates.items():
+        cv = cross_validate(estimator, X_train, y_train)
+        results[name] = {
+            "settings": {key.removeprefix("model__"): value for key, value in settings.items()},
+            "mean": cv["mean"],
+            "std": cv["std"],
+        }
+    return results
+
+
+def format_comparison(results):
+    """Table with one row per model: mean ± sd over the folds."""
+    keys = ("brier", "roc_auc", "sensitivity", "specificity")
+    lines = [f"{'5-fold CV, training set':<24}" + "".join(f"{key:>17}" for key in keys)]
+    for name, result in results.items():
+        cells = "".join(f"{result['mean'][k]:>9.3f} ± {result['std'][k]:.3f}" for k in keys)
+        lines.append(f"{name:<24}{cells}  {result['settings'] or ''}")
     return "\n".join(lines)
 
 
