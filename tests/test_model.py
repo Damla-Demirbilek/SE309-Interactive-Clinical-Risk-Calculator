@@ -21,7 +21,6 @@ from src.train import (
     build_logistic_regression,
     build_metrics_report,
     build_zero_r,
-    load_split,
     run_zero_r,
     train_logistic_regression,
     train_zero_r,
@@ -196,33 +195,6 @@ def test_zero_r_metrics_show_why_accuracy_is_not_enough():
     assert metrics["roc_auc"] == pytest.approx(0.5)
     assert metrics["accuracy"] == pytest.approx(1 - y_test.mean())
     assert math.isnan(metrics["ppv"])
-
-
-def test_load_split_is_stratified_and_reproducible(tmp_path):
-    rng = np.random.default_rng(1)
-    raw = pd.DataFrame({
-        "age": rng.integers(30, 80, 100),
-        "ca": ["?" if i % 10 == 0 else "0.0" for i in range(100)],
-        "num": [0] * 54 + [1] * 20 + [2] * 14 + [3] * 8 + [4] * 4,
-    })
-    csv = tmp_path / "heart_cleveland.csv"
-    raw.to_csv(csv, index=False)
-
-    X_train, X_test, y_train, y_test = load_split(csv)
-    assert len(X_test) == 25 and len(X_train) == 75
-    assert "num" not in X_train.columns
-    assert y_train.name == "target" and set(y_train) <= {0, 1}
-    assert X_train["ca"].isna().any()  # "?" read as missing
-    # Stratified: 46 of 100 have disease (num > 0); 25% of them is 11.5, so 11 or 12 go to test.
-    assert y_test.sum() in (11, 12)
-    assert y_train.sum() + y_test.sum() == 46
-    # Seed 42: the same rows every time.
-    assert load_split(csv)[1].index.equals(X_test.index)
-
-
-def test_load_split_explains_missing_file(tmp_path):
-    with pytest.raises(FileNotFoundError, match="download_data.py"):
-        load_split(tmp_path / "missing.csv")
 
 
 # ------------------------------------------------------- logistic regression

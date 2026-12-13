@@ -26,19 +26,18 @@ from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from src.data_prep import CLEVELAND_CSV, load_clean
 from src.evaluate import METRIC_KEYS, evaluate, save_metrics
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, NUMERIC_FEATURES
 
 SEED = 42
-TEST_SIZE = 0.25  # docs/interfaces.md, shared settings
 N_FOLDS = 5
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CLEVELAND_CSV = REPO_ROOT / "data" / "heart_cleveland.csv"
 MODELS_DIR = REPO_ROOT / "models"
 MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
@@ -114,24 +113,6 @@ def build_logistic_regression():
 def train_logistic_regression(X_train, y_train):
     """Fit the logistic regression pipeline on the training data and return it."""
     return build_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
-
-
-# ------------------------------------------------------------------ data
-
-
-def load_split(path=CLEVELAND_CSV):
-    """Read the raw Cleveland file and split it into train and test.
-
-    Temporary: used until Damla's data_prep.load_clean() is in main. It gives
-    the same split (stratified, test_size=0.25, seed 42; checked on PR 28).
-    """
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found. Run `python data/download_data.py` first.")
-    df = pd.read_csv(path, na_values="?")
-    y = (df["num"] > 0).astype(int).rename("target")
-    X = df.drop(columns="num")
-    return train_test_split(X, y, test_size=TEST_SIZE, stratify=y, random_state=SEED)
 
 
 # ----------------------------------------------------- cross-validation
@@ -213,7 +194,7 @@ def main():
     parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
     args = parser.parse_args()
 
-    X_train, X_test, y_train, y_test = load_split(args.data)
+    X_train, X_test, y_train, y_test = load_clean(args.data)
     print(f"Train: {len(y_train)} patients ({y_train.mean():.1%} with heart disease)")
     print(f"Test:  {len(y_test)} patients ({y_test.mean():.1%} with heart disease)")
 
