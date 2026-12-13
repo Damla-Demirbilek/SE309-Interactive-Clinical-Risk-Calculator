@@ -1,6 +1,7 @@
 """Tests for the evaluation metrics (src/evaluate.py) and the models in src/train.py.
 
-No data download is needed: every test uses small hand-made or random examples.
+Most tests use small hand-made or random examples. The last group checks the
+saved files in models/; one of them needs the data and is skipped without it.
 Run from the repo root:
     python -m pytest tests/test_model.py
 """
@@ -9,21 +10,35 @@ import json
 import math
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
 from sklearn.metrics import recall_score
 
 from src import evaluate as ev
+from src.data_prep import CLEVELAND_CSV, load_clean
 from src.schema import FEATURES, FEATURE_NAMES
 from src.train import (
+    LOGISTIC_C,
+    MODEL_GRIDS,
+    MODEL_PATH,
     PLACEHOLDER_RISK_BANDS,
+    build_gradient_boosting,
     build_logistic_regression,
     build_metrics_report,
+    build_random_forest,
     build_zero_r,
+    compare_models,
+    cross_validate,
+    format_comparison,
+    format_cv,
+    make_folds,
     run_zero_r,
     train_logistic_regression,
     train_zero_r,
+    tune,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -293,8 +308,6 @@ def test_committed_metrics_json_follows_the_interface():
 
 # -------------------------------------------------------------- cross-validation
 
-from src.train import cross_validate, format_cv, make_folds  # noqa: E402
-
 
 def test_folds_are_stratified_and_cover_every_patient():
     X, y = _toy_patients(n=100)
@@ -334,3 +347,81 @@ def test_cross_validate_zero_r_baseline():
     assert result["mean"]["roc_auc"] == pytest.approx(0.5)
     assert math.isnan(result["mean"]["ppv"])  # never predicts disease in any fold
     assert "n/a" in format_cv("ZeroR", result)
+
+
+# ------------------------------------------------------------ model comparison
+
+# One or two settings per model, so the tests stay fast.
+SMALL_GRIDS = {
+    "logistic_regression": (build_logistic_regression, {"model__C": [0.0001, 1.0]}),
+    "random_forest": (build_random_forest, {"model__n_estimators": [10]}),
+}
+
+
+@pytest.mark.parametrize("build", [build_random_forest, build_gradient_boosting])
+def test_tree_models_give_probabilities_with_missing_values(build):
+    X, y = _toy_patients()
+    X.loc[:10, ["ca", "thal", "chol"]] = np.nan
+    risk = build().fit(X, y).predict_proba(X)[:, 1]
+    assert ((risk >= 0) & (risk <= 1)).all()
+
+
+def test_tune_picks_the_setting_with_the_best_cv_brier():
+    X, y = _toy_patients(n=150)
+    estimator, settings = tune("logistic_regression", X, y, SMALL_GRIDS)
+
+    scores = {
+        c: cross_validate(build_logistic_regression().set_params(model__C=c), X, y)["mean"]["brier"]
+        for c in (0.0001, 1.0)
+    }
+    assert settings == {"model__C": min(scores, key=scores.get)}
+    assert not hasattr(estimator.named_steps["model"], "coef_")  # returned unfitted
+
+
+def test_compare_models_scores_every_model_and_the_baseline():
+    X, y = _toy_patients(n=150)
+    results = compare_models(X, y, SMALL_GRIDS)
+
+    assert list(results) == ["zero_r", "logistic_regression", "random_forest"]
+    assert results["zero_r"]["mean"]["roc_auc"] == pytest.approx(0.5)
+    assert results["random_forest"]["settings"] == {"n_estimators": 10}
+    assert "random_forest" in format_comparison(results)
+
+
+# ------------------------------------------------------- saved files in models/
+
+same_sklearn = pytest.mark.skipif(
+    sklearn.__version__ != json.loads((REPO_ROOT / "models" / "metrics.json").read_text())["sklearn_version"],
+    reason="risk_model.joblib only loads with the scikit-learn version in requirements.txt",
+)
+
+
+@same_sklearn
+def test_saved_model_predicts_between_0_and_1():
+    model = joblib.load(MODEL_PATH)
+    X, _ = _toy_patients(n=200)
+    X.loc[:20, ["ca", "thal", "slope", "chol"]] = np.nan
+    risk = model.predict_proba(X)[:, 1]
+    assert ((risk >= 0) & (risk <= 1)).all()
+    assert risk.std() > 0  # not the same answer for everyone
+    assert list(model.feature_names_in_) == FEATURE_NAMES
+
+
+@same_sklearn
+@pytest.mark.skipif(not CLEVELAND_CSV.exists(), reason="run python data/download_data.py first")
+def test_saved_model_gives_the_numbers_in_metrics_json():
+    """The model file and metrics.json must come from the same run."""
+    saved = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())
+    _, X_test, _, y_test = load_clean()
+    metrics = ev.evaluate(y_test, joblib.load(MODEL_PATH).predict_proba(X_test)[:, 1], saved["threshold"])
+    for key in ev.METRIC_KEYS:
+        assert metrics[key] == pytest.approx(saved[key]), key
+
+
+def test_risk_model_uses_the_setting_chosen_in_the_comparison():
+    results = json.loads((REPO_ROOT / "models" / "model_comparison.json").read_text())
+    assert set(results) == {"zero_r", *MODEL_GRIDS}
+    assert results["logistic_regression"]["settings"]["C"] == LOGISTIC_C
+    assert build_logistic_regression().named_steps["model"].C == LOGISTIC_C
+    for name in MODEL_GRIDS:  # every real model beats ZeroR
+        assert results[name]["mean"]["brier"] < results["zero_r"]["mean"]["brier"]
