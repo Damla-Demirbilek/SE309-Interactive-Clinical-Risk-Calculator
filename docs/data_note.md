@@ -44,7 +44,7 @@ The centres are very different: disease is found in 36% of the Hungarian patient
 
 ## 4. What exactly is the label, and who decided it?
 
-`num` is the angiography result: 0 means less than 50% narrowing of the diameter in every major coronary vessel, 1–4 means more than 50% narrowing (the values 1–4 are not explained consistently in the documentation). The label was decided by the cardiologists of each centre from the coronary angiogram, independently of the 13 inputs. Like most work on this data we predict **disease yes/no**: `target = 1` if `num > 0`. Angiography is the reference test, so the label is reliable, but it describes narrowed vessels on one day, not a future heart attack.
+`num` is the angiography result: 0 means less than 50% narrowing of the diameter in every major coronary vessel, 1–4 means more than 50% narrowing (the values 1–4 are not explained consistently in the documentation). The label was decided by the cardiologists of each centre from the coronary angiogram. Most of the 13 inputs come from other examinations and tests, but `ca` (vessels coloured by fluoroscopy) comes from imaging that is closely related to angiography, so it is not fully separate from the label (see section 7). Like most work on this data we predict **disease yes/no**: `target = 1` if `num > 0`. Angiography is the reference test, so the label is reliable, but it describes narrowed vessels on one day, not a future heart attack.
 
 ## 5. What is missing, how much, and by which mechanism?
 
@@ -82,7 +82,7 @@ All 13 inputs come from history, examination, ECG, exercise test, thallium scan 
 
 ## 8. Who consented, and to what?
 
-The UCI page states that patient names and social security numbers were removed and replaced with dummy values; the 14 attributes we use contain no direct identifiers. The patients agreed to the examinations and to angiography as part of their care. The documentation does not say whether, or how, they consented to their data being used for research or shared publicly; the data were collected for a published clinical study in the 1980s and later released by the investigators. We cannot check this, so we treat the data with care. We use only this public, de-identified data, do not try to link it to anyone, and do not upload it to online AI tools.
+The UCI page states that patient names and social security numbers were removed and replaced with dummy values; the 14 attributes we use contain no direct identifiers. The patients presumably agreed to the examinations and to angiography as part of their care. The documentation does not say whether, or how, they consented to their data being used for research or shared publicly; the data were collected for a published clinical study in the 1980s and later released by the investigators. We cannot check this, so we treat the data with care. We use only this public, de-identified data, do not try to link it to anyone, and do not upload it to online AI tools.
 
 ## What this means for the calculator
 
