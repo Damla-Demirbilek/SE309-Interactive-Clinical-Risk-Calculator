@@ -4,6 +4,13 @@ validate(patient) -> (is_valid, errors)
 
 Ranges and allowed options come from src/schema.py, so they are not
 written again here.
+
+Checks, in this order for each field:
+1. missing  - the field is not there, or it is empty (None / NaN)
+2. type     - numeric fields must be numbers
+3. possible - outside possible_min / possible_max cannot be a real
+              measurement (e.g. cholesterol 0), usually a typing error
+4. range    - outside min / max is not accepted by the form
 """
 
 import math
@@ -20,8 +27,15 @@ def _is_number(value):
     # bool is a subclass of int, but True/False is not a valid number here
     if isinstance(value, bool):
         return False
-        # numbers.Real also accepts numpy numbers (e.g. np.int64 from a DataFrame row)
-    return isinstance(value, numbers.Real) and not math.isnan(value)
+    # numbers.Real also accepts numpy numbers (e.g. np.int64 from a DataFrame row)
+    return isinstance(value, numbers.Real)
+
+
+def _is_missing(value):
+    # an empty form field gives None, an empty DataFrame cell gives NaN
+    if value is None:
+        return True
+    return _is_number(value) and math.isnan(value)
 
 
 def _format(value):
@@ -35,6 +49,11 @@ def check_numeric(value, info):
 
     if not _is_number(value):
         return f"{label} must be a number."
+    if value < info["possible_min"] or value > info["possible_max"]:
+        return (
+            f"{label} of {_format(value)}{unit} is not a possible value. "
+            f"Please check for a typing error."
+        )
     if value < info["min"] or value > info["max"]:
         return (
             f"{label} must be between {_format(info['min'])} "
@@ -56,15 +75,17 @@ def validate(patient):
 
     patient: dict with the keys in FEATURE_NAMES, e.g. {"age": 54, "sex": 1, ...}
     Returns (is_valid, errors). errors is an empty list when the input is valid.
+    Errors follow the order of the form, one message per field at most.
     """
     errors = []
 
     for name, info in FEATURES.items():
-        if name not in patient:
-            # missing fields get their own check later (Dec 9)
+        value = patient.get(name)
+
+        if _is_missing(value):
+            errors.append(f"{info['label']} is required.")
             continue
 
-        value = patient[name]
         if info["type"] == "numeric":
             error = check_numeric(value, info)
         else:
