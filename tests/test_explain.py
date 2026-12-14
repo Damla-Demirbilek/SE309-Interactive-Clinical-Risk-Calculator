@@ -19,7 +19,15 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from src.explain import explain, log_odds_parts, top_contributions
+from src.explain import (
+    compare_importance,
+    explain,
+    log_odds_parts,
+    mean_abs_contributions,
+    permutation_table,
+    plot_importance_comparison,
+    top_contributions,
+)
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, FEATURES, NUMERIC_FEATURES
 
 # A made-up patient (not real data), used in every test.
@@ -185,3 +193,43 @@ def test_real_model_low_and_high_risk_patients_point_the_right_way(real_model):
     high_sum = sum(explain(real_model, PATIENT).values())
     low_sum = sum(explain(real_model, low).values())
     assert high_sum > 0 > low_sum
+
+
+# ------------------------------------------------------- global importance
+
+
+def test_mean_abs_contributions_is_the_average_of_explain(toy_model):
+    X, _ = _toy_data(n=20, seed=1)
+    table = mean_abs_contributions(toy_model, X)
+    by_hand = {f: np.mean([abs(explain(toy_model, X.iloc[[i]])[f]) for i in range(len(X))]) for f in FEATURE_NAMES}
+    for feature in FEATURE_NAMES:
+        assert table[feature] == pytest.approx(by_hand[feature], abs=1e-12)
+    assert list(table) == sorted(table, reverse=True)
+
+
+def test_permutation_finds_the_variables_that_drive_the_toy_data(toy_model):
+    X, y = _toy_data(n=300, seed=2)
+    table = permutation_table(toy_model, X, y, n_repeats=10)
+    assert list(table.columns) == ["permutation_mean", "permutation_sd"]
+    assert set(table.index) == set(FEATURE_NAMES)
+    assert set(table.index[:3]) >= {"oldpeak", "exang"}      # the toy outcome depends on these
+    assert table.loc["chol", "permutation_mean"] < 0.02       # and not on this one
+
+
+def test_compare_importance_ranks_and_agreement(toy_model):
+    X, y = _toy_data(n=300, seed=3)
+    table, spearman = compare_importance(toy_model, X, y, n_repeats=10)
+    assert sorted(table["rank_contribution"]) == list(range(1, 14))
+    assert -1 <= spearman <= 1
+    assert spearman > 0.3        # on the toy data both methods should broadly agree
+
+
+def test_plot_importance_comparison(toy_model):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    X, y = _toy_data(n=150, seed=4)
+    table, spearman = compare_importance(toy_model, X, y, n_repeats=3)
+    fig = plot_importance_comparison(table, spearman)
+    assert len(fig.axes) == 2
+    assert "Spearman" in fig._suptitle.get_text()
