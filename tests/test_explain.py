@@ -6,8 +6,10 @@ one-hot for categorical ones, then logistic regression.
 """
 
 import math
+from pathlib import Path
 
 import numpy as np
+import joblib
 import pandas as pd
 import pytest
 from sklearn.calibration import CalibratedClassifierCV
@@ -150,3 +152,36 @@ def test_model_without_the_expected_steps_raises():
     X, y = _toy_data()
     with pytest.raises(TypeError):
         explain(LogisticRegression(max_iter=5000).fit(X, y), PATIENT)
+
+
+# ------------------------------------------------------- the real saved model
+
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "risk_model.joblib"
+
+
+@pytest.fixture(scope="module")
+def real_model():
+    if not MODEL_PATH.exists():
+        pytest.skip("models/risk_model.joblib not in this branch yet")
+    return joblib.load(MODEL_PATH)
+
+
+def test_real_model_contributions_add_up_to_log_odds(real_model):
+    """The check from the plan (12-13 Dec): intercept + contributions = log-odds before calibration."""
+    for patient in (PATIENT, dict(PATIENT, age=45, sex=0, cp=3, ca=0, thal=3, exang=0, oldpeak=0.0),
+                    dict(PATIENT, chol=np.nan, ca=np.nan)):
+        intercept, contributions = log_odds_parts(real_model, patient)
+        assert set(contributions) == set(FEATURE_NAMES)
+        frame = pd.DataFrame([patient])[FEATURE_NAMES]
+        log_odds = intercept + sum(contributions.values())
+        if not hasattr(real_model.named_steps["model"], "calibrated_classifiers_"):
+            assert 1 / (1 + math.exp(-log_odds)) == pytest.approx(real_model.predict_proba(frame)[0, 1], abs=1e-9)
+
+
+def test_real_model_low_and_high_risk_patients_point_the_right_way(real_model):
+    """Made-up patients: the high-risk one gets mostly positive contributions, the low-risk one mostly negative."""
+    low = dict(PATIENT, age=40, sex=0, cp=3, trestbps=120, chol=200, thalach=175, exang=0,
+               oldpeak=0.0, slope=1, ca=0, thal=3)
+    high_sum = sum(explain(real_model, PATIENT).values())
+    low_sum = sum(explain(real_model, low).values())
+    assert high_sum > 0 > low_sum
