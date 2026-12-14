@@ -1,5 +1,6 @@
 # CI — runs pytest on every pull request to main and on every push to main,
-# on Python 3.12 and on 3.13 (the Python version Google Colab uses).
+# on Python 3.12 and on 3.13 (the Python version Google Colab uses), and runs
+# notebooks/project.ipynb from start to end ("Restart and run all") on 3.13.
 # Owner: Hamit (@hamitiscioglu-cmd)
 name: tests
 
@@ -43,8 +44,26 @@ jobs:
       # Data is never committed; download it the same way everyone does.
       # If the UCI server is down, tests that need the data skip instead of failing.
       - name: Download data (UCI Heart Disease)
+        id: data
         continue-on-error: true
         run: python data/download_data.py
 
       - name: Run tests
         run: python -m pytest -v
+
+      # The instructor opens the notebook in Colab and runs it from start to end,
+      # so CI does the same on every PR. Needs the data, so it is skipped when the
+      # download failed.
+      - name: Run the notebook from start to end
+        if: matrix.python-version == '3.13' && steps.data.outcome == 'success'
+        run: |
+          python - <<'PY'
+          import nbformat
+          from nbclient import NotebookClient
+          path = "notebooks/project.ipynb"
+          nb = nbformat.read(path, as_version=4)
+          NotebookClient(nb, timeout=600, kernel_name="python3",
+                         resources={"metadata": {"path": "notebooks"}}).execute()
+          n = sum(c.cell_type == "code" for c in nb.cells)
+          print(f"Notebook ran without errors ({n} code cells).")
+          PY
