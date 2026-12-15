@@ -3,6 +3,9 @@
 - ZeroR baseline: every model is compared with it, so we can show that the
   model learns more than "always predict the most common class".
 - Risk model: logistic regression, the model behind the app.
+- Reduced model: the same logistic regression without ca, thal and slope,
+  which are missing for most patients outside Cleveland. Used for the
+  external validation, next to the full model.
 - Comparison: random forest and gradient boosting, only to check whether a
   more complex model would do better.
 - Settings and models are compared with 5-fold stratified cross-validation
@@ -43,12 +46,19 @@ N_FOLDS = 5
 # Regularisation strength of the risk model, chosen by compare_models()
 # (5-fold CV on the training set, Brier score). See models/model_comparison.json.
 LOGISTIC_C = 0.3
+LOGISTIC_C_REDUCED = None  # set from models/model_comparison.json
+
+# Left out of the reduced model: imaging tests (fluoroscopy, thallium scan) and
+# the ST slope, missing for most patients in Hungary, Switzerland and VA.
+REDUCED_DROP = ("ca", "thal", "slope")
+REDUCED_FEATURES = [name for name in FEATURE_NAMES if name not in REDUCED_DROP]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = REPO_ROOT / "models"
 MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
 COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
+REDUCED_MODEL_PATH = MODELS_DIR / "risk_model_reduced.joblib"
 
 # Placeholder cut-offs for the low / medium / high risk bands, so the app can
 # already read them from metrics.json. The real ones are chosen on 16 Dec.
@@ -84,8 +94,11 @@ def run_zero_r(X_train, X_test, y_train, y_test):
 # ------------------------------------------------------ logistic regression
 
 
-def build_preprocessor():
+def build_preprocessor(features=FEATURE_NAMES):
     """Imputation, scaling and one-hot encoding, learned from the training data only.
+
+    Only the columns in `features` are used; any other column of the input is
+    ignored (that is how the reduced model leaves out ca, thal and slope).
 
     Numeric: missing -> training median, then standardised (mean 0, sd 1),
     so the logistic regression coefficients are comparable (explain.py uses them).
@@ -101,8 +114,8 @@ def build_preprocessor():
         ("onehot", OneHotEncoder(handle_unknown="ignore")),
     ])
     return ColumnTransformer([
-        ("numeric", numeric, NUMERIC_FEATURES),
-        ("categorical", categorical, CATEGORICAL_FEATURES),
+        ("numeric", numeric, [name for name in NUMERIC_FEATURES if name in features]),
+        ("categorical", categorical, [name for name in CATEGORICAL_FEATURES if name in features]),
     ])
 
 
@@ -121,6 +134,24 @@ def build_logistic_regression():
 def train_logistic_regression(X_train, y_train):
     """Fit the logistic regression pipeline on the training data and return it."""
     return build_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
+
+
+def build_reduced_logistic_regression():
+    """Logistic regression without ca, thal and slope, same steps as the risk model.
+
+    Takes the same input as the risk model (all FEATURE_NAMES columns, NaN
+    allowed) and ignores the three dropped columns, so the external centres can
+    be scored with both models from one table (docs/interfaces.md, section 3).
+    """
+    return Pipeline([
+        ("preprocess", build_preprocessor(REDUCED_FEATURES)),
+        ("model", LogisticRegression(C=LOGISTIC_C_REDUCED or 1.0, max_iter=1000, random_state=SEED)),
+    ])
+
+
+def train_reduced_logistic_regression(X_train, y_train):
+    """Fit the reduced model on the training data and return it."""
+    return build_reduced_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
 
 
 # ------------------------------------------------------------ tree models
@@ -201,6 +232,9 @@ def format_cv(name, result):
 # training patients a large search mostly finds noise.
 MODEL_GRIDS = {
     "logistic_regression": (build_logistic_regression, {
+        "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
+    }),
+    "logistic_regression_reduced": (build_reduced_logistic_regression, {
         "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
     }),
     "random_forest": (build_random_forest, {
