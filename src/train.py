@@ -46,7 +46,7 @@ N_FOLDS = 5
 # Regularisation strength of the risk model, chosen by compare_models()
 # (5-fold CV on the training set, Brier score). See models/model_comparison.json.
 LOGISTIC_C = 0.3
-LOGISTIC_C_REDUCED = None  # set from models/model_comparison.json
+LOGISTIC_C_REDUCED = 0.3  # same procedure, for the reduced model
 
 # Left out of the reduced model: imaging tests (fluoroscopy, thallium scan) and
 # the ST slope, missing for most patients in Hungary, Switzerland and VA.
@@ -145,7 +145,7 @@ def build_reduced_logistic_regression():
     """
     return Pipeline([
         ("preprocess", build_preprocessor(REDUCED_FEATURES)),
-        ("model", LogisticRegression(C=LOGISTIC_C_REDUCED or 1.0, max_iter=1000, random_state=SEED)),
+        ("model", LogisticRegression(C=LOGISTIC_C_REDUCED, max_iter=1000, random_state=SEED)),
     ])
 
 
@@ -288,25 +288,29 @@ def compare_models(X_train, y_train, grids=None):
 def format_comparison(results):
     """Table with one row per model: mean ± sd over the folds."""
     keys = ("brier", "roc_auc", "sensitivity", "specificity")
-    lines = [f"{'5-fold CV, training set':<24}" + "".join(f"{key:>17}" for key in keys)]
+    lines = [f"{'5-fold CV, training set':<30}" + "".join(f"{key:>17}" for key in keys)]
     for name, result in results.items():
         cells = "".join(f"{result['mean'][k]:>9.3f} ± {result['std'][k]:.3f}" for k in keys)
-        lines.append(f"{name:<24}{cells}  {result['settings'] or ''}")
+        lines.append(f"{name:<30}{cells}  {result['settings'] or ''}")
     return "\n".join(lines)
 
 
 # ------------------------------------------------------------- metrics.json
 
 
-def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=None, note=None):
+def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=None, note=None,
+                         reduced_metrics=None):
     """Put together the content of models/metrics.json (docs/interfaces.md, section 4).
 
     Top level: the risk model's metrics with the agreed keys. Also:
-    "zero_r" (the baseline, same keys), "risk_bands", "sklearn_version"
+    "zero_r" (the baseline, same keys), "reduced" (the reduced model, same keys),
+    "risk_bands", "sklearn_version"
     (risk_model.joblib only loads with this scikit-learn version) and an optional "note".
     """
     report = {"model": model_name, **model_metrics}
     report["zero_r"] = {key: value for key, value in zero_r_metrics.items() if key != "model"}
+    if reduced_metrics is not None:
+        report["reduced"] = {key: value for key, value in reduced_metrics.items() if key != "model"}
     report["risk_bands"] = dict(risk_bands or PLACEHOLDER_RISK_BANDS)
     report["sklearn_version"] = sklearn.__version__
     if note:
@@ -317,7 +321,8 @@ def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=N
 def main():
     parser = argparse.ArgumentParser(description="Train ZeroR and the logistic regression, print CV and test metrics.")
     parser.add_argument("--data", default=CLEVELAND_CSV, help="path to heart_cleveland.csv")
-    parser.add_argument("--save", action="store_true", help="write risk_model.joblib and metrics.json "
+    parser.add_argument("--save", action="store_true", help="write risk_model.joblib, risk_model_reduced.joblib "
+                        "and metrics.json "
                         "(with --compare also model_comparison.json) to models/")
     parser.add_argument("--compare", action="store_true", help="also tune and compare all models with CV")
     parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
@@ -338,10 +343,13 @@ def main():
     zero_r = run_zero_r(X_train, X_test, y_train, y_test)
     model = train_logistic_regression(X_train, y_train)
     lr = evaluate(y_test, model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
+    reduced_model = train_reduced_logistic_regression(X_train, y_train)
+    reduced = evaluate(y_test, reduced_model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
 
     report = build_metrics_report(
-        "logistic_regression", lr, zero_r,
+        "logistic_regression", lr, zero_r, reduced_metrics=reduced,
         note=f"Logistic regression, C = {LOGISTIC_C} chosen with 5-fold CV on the training set. "
+             f"Reduced model (no ca, thal, slope): C = {LOGISTIC_C_REDUCED}. "
              "Not calibrated yet; threshold and risk bands are placeholders.",
     )
     print(json.dumps(report, indent=2))
@@ -349,8 +357,10 @@ def main():
     if args.save:
         MODELS_DIR.mkdir(exist_ok=True)
         joblib.dump(model, MODEL_PATH)
+        joblib.dump(reduced_model, REDUCED_MODEL_PATH)
         save_metrics(report, METRICS_PATH)
-        print(f"Saved {MODEL_PATH.relative_to(REPO_ROOT)} and {METRICS_PATH.relative_to(REPO_ROOT)}")
+        for path in (MODEL_PATH, REDUCED_MODEL_PATH, METRICS_PATH):
+            print(f"Saved {path.relative_to(REPO_ROOT)}")
         if args.compare:
             save_metrics(comparison, COMPARISON_PATH)
             print(f"Saved {COMPARISON_PATH.relative_to(REPO_ROOT)}")
