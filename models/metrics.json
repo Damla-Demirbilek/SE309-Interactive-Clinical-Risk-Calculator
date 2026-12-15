@@ -1,31 +1,94 @@
 {
   "model": "logistic_regression",
-  "threshold": 0.5,
+  "threshold": 0.25,
   "roc_auc": 0.9512195121951219,
   "pr_auc": 0.9496850340664107,
   "brier": 0.09290791891305124,
-  "sensitivity": 0.8857142857142857,
-  "specificity": 0.8780487804878049,
-  "ppv": 0.8611111111111112,
-  "npv": 0.9,
-  "accuracy": 0.881578947368421,
+  "sensitivity": 0.9428571428571428,
+  "specificity": 0.6341463414634146,
+  "ppv": 0.6875,
+  "npv": 0.9285714285714286,
+  "accuracy": 0.7763157894736842,
   "n_test": 76,
   "zero_r": {
-    "threshold": 0.5,
+    "threshold": 0.25,
     "roc_auc": 0.5,
     "pr_auc": 0.4605263157894737,
     "brier": 0.24844747617846266,
-    "sensitivity": 0.0,
-    "specificity": 1.0,
-    "ppv": null,
-    "npv": 0.5394736842105263,
-    "accuracy": 0.5394736842105263,
+    "sensitivity": 1.0,
+    "specificity": 0.0,
+    "ppv": 0.4605263157894737,
+    "npv": null,
+    "accuracy": 0.4605263157894737,
+    "n_test": 76
+  },
+  "reduced": {
+    "threshold": 0.25,
+    "roc_auc": 0.9303135888501741,
+    "pr_auc": 0.9166343409911288,
+    "brier": 0.11482827561886023,
+    "sensitivity": 0.9714285714285714,
+    "specificity": 0.6097560975609756,
+    "ppv": 0.68,
+    "npv": 0.9615384615384616,
+    "accuracy": 0.7763157894736842,
     "n_test": 76
   },
   "risk_bands": {
-    "low_max": 0.2,
-    "high_min": 0.5
+    "low_max": 0.25,
+    "high_min": 0.75
   },
   "sklearn_version": "1.6.1",
-  "note": "Logistic regression, C = 0.3 chosen with 5-fold CV on the training set. Not calibrated yet; threshold and risk bands are placeholders."
+  "note": "Logistic regression, C = 0.3 chosen with 5-fold CV on the training set. Reduced model (no ca, thal, slope): C = 0.3. No extra calibration (Platt scaling did not lower the CV Brier score). Threshold 0.25: a missed patient counts 3x as harmful as a false alarm.",
+  "calibration": {
+    "method": "none",
+    "test": {
+      "mean_risk": 0.47925106493445024,
+      "observed_rate": 0.4605263157894737,
+      "slope": 1.6322554698568321,
+      "intercept": -0.19218392895789535
+    },
+    "cv_out_of_fold": {
+      "mean_risk": 0.4617968284885369,
+      "observed_rate": 0.4581497797356828,
+      "slope": 1.0888004316732007,
+      "intercept": -0.010765305064655369
+    }
+  },
+  "risk_band_rates": {
+    "test": {
+      "low": {
+        "n": 28,
+        "mean_risk": 0.09493861536063139,
+        "observed_rate": 0.07142857142857142
+      },
+      "medium": {
+        "n": 26,
+        "mean_risk": 0.5225171922091805,
+        "observed_rate": 0.4230769230769231
+      },
+      "high": {
+        "n": 22,
+        "mean_risk": 0.9172433048855385,
+        "observed_rate": 1.0
+      }
+    },
+    "cv_out_of_fold": {
+      "low": {
+        "n": 88,
+        "mean_risk": 0.11240429857932624,
+        "observed_rate": 0.10227272727272728
+      },
+      "medium": {
+        "n": 76,
+        "mean_risk": 0.49257154645266926,
+        "observed_rate": 0.47368421052631576
+      },
+      "high": {
+        "n": 63,
+        "mean_risk": 0.9127121311351477,
+        "observed_rate": 0.9365079365079365
+      }
+    }
+  }
 }

@@ -193,3 +193,82 @@ def save_metrics(metrics, path):
         json.dump(_json_ready(metrics), f, indent=2, allow_nan=False)
         f.write("\n")
     return path
+
+
+# -------------------------------------------------------------- calibration
+
+
+def calibration_summary(y_true, y_prob):
+    """How well the predicted risks match the observed share with disease.
+
+    - mean_risk / observed_rate: calibration-in-the-large (should be close)
+    - slope / intercept: logistic regression of the outcome on the logit of the
+      predicted risk. Perfect calibration: slope 1, intercept 0. A slope below 1
+      means the risks are too extreme, above 1 too cautious.
+    """
+    from sklearn.linear_model import LogisticRegression
+
+    y = _labels(y_true)
+    p = np.clip(_probabilities(y_prob, y.size), 1e-6, 1 - 1e-6)
+    logit = np.log(p / (1 - p)).reshape(-1, 1)
+    summary = {"mean_risk": float(p.mean()), "observed_rate": float(y.mean()),
+               "slope": math.nan, "intercept": math.nan}
+    if np.unique(y).size == 2:
+        fit = LogisticRegression(penalty=None).fit(logit, y)
+        summary["slope"] = float(fit.coef_[0, 0])
+        summary["intercept"] = float(fit.intercept_[0])
+    return summary
+
+
+def calibration_table(y_true, y_prob, n_bins=5):
+    """Mean predicted risk and observed share with disease in n_bins groups of equal size."""
+    y = _labels(y_true)
+    p = _probabilities(y_prob, y.size)
+    order = np.argsort(p, kind="stable")
+    rows = []
+    for idx in np.array_split(order, n_bins):
+        rows.append({"n": int(idx.size), "mean_risk": float(p[idx].mean()),
+                     "observed_rate": float(y[idx].mean())})
+    return rows
+
+
+def plot_calibration(curves, n_bins=5, ax=None):
+    """Calibration curve: one line per {label: (y_true, y_prob)}, diagonal = perfect."""
+    import matplotlib.pyplot as plt
+
+    from src.plot_style import COLORS, CYCLE
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(4.8, 4.8))
+    ax.plot([0, 1], [0, 1], linestyle="--", color=COLORS["reference"], linewidth=1, label="Perfect calibration")
+    for (label, (y, p)), colour in zip(curves.items(), CYCLE):
+        table = calibration_table(y, p, n_bins)
+        ax.plot([row["mean_risk"] for row in table], [row["observed_rate"] for row in table],
+                marker="o", color=colour, label=label)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("Predicted risk")
+    ax.set_ylabel("Observed share with heart disease")
+    ax.legend(loc="upper left")
+    return ax
+
+
+def risk_band_table(y_true, y_prob, bands):
+    """Patients, mean predicted risk and observed share with disease in each risk band.
+
+    bands: {"low_max": a, "high_min": b}; low = risk < a, medium = a <= risk < b,
+    high = risk >= b (the same rule the app uses).
+    """
+    y = _labels(y_true)
+    p = _probabilities(y_prob, y.size)
+    groups = {
+        "low": p < bands["low_max"],
+        "medium": (p >= bands["low_max"]) & (p < bands["high_min"]),
+        "high": p >= bands["high_min"],
+    }
+    return {
+        band: {"n": int(mask.sum()),
+               "mean_risk": float(p[mask].mean()) if mask.any() else math.nan,
+               "observed_rate": float(y[mask].mean()) if mask.any() else math.nan}
+        for band, mask in groups.items()
+    }

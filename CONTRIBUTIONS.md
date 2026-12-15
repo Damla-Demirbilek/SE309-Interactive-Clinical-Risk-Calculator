@@ -27,6 +27,8 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-07 — 5-fold stratified cross-validation in `src/train.py` (per-fold metrics, mean ± sd, out-of-fold risks) and its tests
 - 2026-12-07 — shared figure style `src/plot_style.py` and its tests
 - 2026-12-13 — logistic regression tuned and compared with random forest and gradient boosting (`models/model_comparison.json`); first real `models/risk_model.joblib` and `models/metrics.json`, with tests for the saved files
+- 2026-12-15 — reduced model without `ca`, `thal`, `slope` (`models/risk_model_reduced.joblib`) for the external validation, and its tests
+- 2026-12-15 — calibration check (`models/calibration.json`), threshold 0.25 and risk bands, calibration and risk-band tools in `src/evaluate.py`, and their tests
 
 ## Zeynep Selin Buyruk — @ZeynepSelinBuyruk (230201030)
 

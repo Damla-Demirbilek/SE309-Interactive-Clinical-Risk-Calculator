@@ -24,7 +24,7 @@ from src.train import (
     LOGISTIC_C,
     MODEL_GRIDS,
     MODEL_PATH,
-    PLACEHOLDER_RISK_BANDS,
+    RISK_BANDS,
     build_gradient_boosting,
     build_logistic_regression,
     build_metrics_report,
@@ -279,7 +279,7 @@ def test_metrics_report_structure():
         assert key in report
         assert key in report["zero_r"]
     assert "model" not in report["zero_r"]
-    assert report["risk_bands"] == PLACEHOLDER_RISK_BANDS
+    assert report["risk_bands"] == RISK_BANDS
     assert report["sklearn_version"]
     assert report["note"] == "test"
 
@@ -425,3 +425,139 @@ def test_risk_model_uses_the_setting_chosen_in_the_comparison():
     assert build_logistic_regression().named_steps["model"].C == LOGISTIC_C
     for name in MODEL_GRIDS:  # every real model beats ZeroR
         assert results[name]["mean"]["brier"] < results["zero_r"]["mean"]["brier"]
+
+
+# ------------------------------------------------------------- reduced model
+
+from src.train import (  # noqa: E402
+    LOGISTIC_C_REDUCED,
+    REDUCED_DROP,
+    REDUCED_FEATURES,
+    REDUCED_MODEL_PATH,
+    build_reduced_logistic_regression,
+    train_reduced_logistic_regression,
+)
+
+
+def test_reduced_features_leave_out_ca_thal_slope():
+    assert set(REDUCED_DROP) == {"ca", "thal", "slope"}
+    assert REDUCED_FEATURES == [name for name in FEATURE_NAMES if name not in REDUCED_DROP]
+
+
+def test_reduced_model_ignores_the_dropped_columns():
+    X, y = _toy_patients()
+    model = train_reduced_logistic_regression(X, y)
+    changed = X.copy()
+    changed["ca"], changed["thal"], changed["slope"] = 3.0, 7.0, np.nan
+    assert np.array_equal(model.predict_proba(X), model.predict_proba(changed))
+    assert list(model.feature_names_in_) == FEATURE_NAMES  # same input as the risk model
+
+
+def test_reduced_model_has_the_same_steps_and_setting():
+    model = build_reduced_logistic_regression()
+    assert list(model.named_steps) == ["preprocess", "model"]
+    assert model.named_steps["model"].C == LOGISTIC_C_REDUCED
+
+
+@same_sklearn
+def test_saved_reduced_model_predicts_between_0_and_1():
+    model = joblib.load(REDUCED_MODEL_PATH)
+    X, _ = _toy_patients(n=200)
+    X[["ca", "thal", "slope"]] = np.nan  # as in most external patients
+    risk = model.predict_proba(X)[:, 1]
+    assert ((risk >= 0) & (risk <= 1)).all() and risk.std() > 0
+
+
+@same_sklearn
+@pytest.mark.skipif(not CLEVELAND_CSV.exists(), reason="run python data/download_data.py first")
+def test_saved_reduced_model_gives_the_numbers_in_metrics_json():
+    saved = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())["reduced"]
+    _, X_test, _, y_test = load_clean()
+    metrics = ev.evaluate(y_test, joblib.load(REDUCED_MODEL_PATH).predict_proba(X_test)[:, 1], saved["threshold"])
+    for key in ev.METRIC_KEYS:
+        assert metrics[key] == pytest.approx(saved[key]), key
+
+
+def test_reduced_model_uses_the_setting_chosen_in_the_comparison():
+    results = json.loads((REPO_ROOT / "models" / "model_comparison.json").read_text())
+    assert results["logistic_regression_reduced"]["settings"]["C"] == LOGISTIC_C_REDUCED
+
+
+# ------------------------------------------- calibration, threshold, risk bands
+
+from src.train import (  # noqa: E402
+    CALIBRATION,
+    FN_COST_RATIO,
+    THRESHOLD,
+    calibrate,
+    compare_calibration,
+)
+
+
+def test_calibration_summary_of_perfect_risks():
+    rng = np.random.default_rng(0)
+    p = rng.uniform(0.02, 0.98, 20000)
+    y = (rng.random(p.size) < p).astype(int)  # outcomes drawn from the risks themselves
+    summary = ev.calibration_summary(y, p)
+    assert summary["slope"] == pytest.approx(1.0, abs=0.08)
+    assert summary["intercept"] == pytest.approx(0.0, abs=0.08)
+    assert summary["mean_risk"] == pytest.approx(summary["observed_rate"], abs=0.02)
+
+
+def test_calibration_slope_shows_too_extreme_risks():
+    rng = np.random.default_rng(1)
+    p = rng.uniform(0.05, 0.95, 20000)
+    y = (rng.random(p.size) < p).astype(int)
+    logit = np.log(p / (1 - p))
+    too_extreme = 1 / (1 + np.exp(-2 * logit))  # same ranking, risks pushed to 0 and 1
+    assert ev.calibration_summary(y, too_extreme)["slope"] == pytest.approx(0.5, abs=0.06)
+
+
+def test_calibration_table_groups_of_equal_size():
+    table = ev.calibration_table([0, 0, 1, 0, 1, 1, 1, 0, 1, 1], np.linspace(0.05, 0.95, 10), n_bins=5)
+    assert [row["n"] for row in table] == [2] * 5
+    assert table[0]["observed_rate"] == 0.0 and table[-1]["observed_rate"] == 1.0
+    assert all(a["mean_risk"] < b["mean_risk"] for a, b in zip(table, table[1:]))
+
+
+def test_risk_band_table_uses_the_app_rule():
+    bands = {"low_max": 0.25, "high_min": 0.75}
+    table = ev.risk_band_table([0, 0, 1, 1, 1], [0.1, 0.25, 0.5, 0.75, 0.9], bands)
+    assert [table[b]["n"] for b in ("low", "medium", "high")] == [1, 2, 2]  # 0.25 -> medium, 0.75 -> high
+    assert table["high"]["observed_rate"] == 1.0
+
+
+def test_threshold_and_bands_follow_the_cost_rule():
+    assert THRESHOLD == pytest.approx(1 / (1 + FN_COST_RATIO))
+    assert RISK_BANDS["low_max"] == THRESHOLD
+    assert RISK_BANDS["high_min"] == pytest.approx(1 - THRESHOLD)
+    assert 0 < RISK_BANDS["low_max"] < RISK_BANDS["high_min"] < 1
+
+
+def test_calibrate_keeps_the_steps_explain_py_needs():
+    X, y = _toy_patients(n=150)
+    model = calibrate(build_logistic_regression()).fit(X, y)
+    assert list(model.named_steps) == ["preprocess", "model"]
+    inner = model.named_steps["model"].calibrated_classifiers_  # explain.py reads [0].estimator
+    assert len(inner) == 1 and hasattr(inner[0].estimator, "coef_")
+    risk = model.predict_proba(X)[:, 1]
+    assert ((risk >= 0) & (risk <= 1)).all()
+
+
+def test_compare_calibration_chooses_by_cv_brier():
+    X, y = _toy_patients(n=150)
+    results = compare_calibration(X, y)
+    for result in results.values():
+        best = min(("none", "sigmoid"), key=lambda method: result[method]["brier_mean"])
+        assert result["chosen"] == best
+
+
+def test_committed_calibration_choice_matches_the_code():
+    results = json.loads((REPO_ROOT / "models" / "calibration.json").read_text())
+    assert results["logistic_regression"]["chosen"] == CALIBRATION
+    metrics = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())
+    assert metrics["threshold"] == pytest.approx(THRESHOLD)
+    assert metrics["risk_bands"] == pytest.approx(RISK_BANDS)
+    assert metrics["calibration"]["method"] == CALIBRATION
+    rates = metrics["risk_band_rates"]["cv_out_of_fold"]
+    assert rates["low"]["observed_rate"] < rates["medium"]["observed_rate"] < rates["high"]["observed_rate"]
