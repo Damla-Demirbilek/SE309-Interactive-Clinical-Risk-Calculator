@@ -425,3 +425,59 @@ def test_risk_model_uses_the_setting_chosen_in_the_comparison():
     assert build_logistic_regression().named_steps["model"].C == LOGISTIC_C
     for name in MODEL_GRIDS:  # every real model beats ZeroR
         assert results[name]["mean"]["brier"] < results["zero_r"]["mean"]["brier"]
+
+
+# ------------------------------------------------------------- reduced model
+
+from src.train import (  # noqa: E402
+    LOGISTIC_C_REDUCED,
+    REDUCED_DROP,
+    REDUCED_FEATURES,
+    REDUCED_MODEL_PATH,
+    build_reduced_logistic_regression,
+    train_reduced_logistic_regression,
+)
+
+
+def test_reduced_features_leave_out_ca_thal_slope():
+    assert set(REDUCED_DROP) == {"ca", "thal", "slope"}
+    assert REDUCED_FEATURES == [name for name in FEATURE_NAMES if name not in REDUCED_DROP]
+
+
+def test_reduced_model_ignores_the_dropped_columns():
+    X, y = _toy_patients()
+    model = train_reduced_logistic_regression(X, y)
+    changed = X.copy()
+    changed["ca"], changed["thal"], changed["slope"] = 3.0, 7.0, np.nan
+    assert np.array_equal(model.predict_proba(X), model.predict_proba(changed))
+    assert list(model.feature_names_in_) == FEATURE_NAMES  # same input as the risk model
+
+
+def test_reduced_model_has_the_same_steps_and_setting():
+    model = build_reduced_logistic_regression()
+    assert list(model.named_steps) == ["preprocess", "model"]
+    assert model.named_steps["model"].C == LOGISTIC_C_REDUCED
+
+
+@same_sklearn
+def test_saved_reduced_model_predicts_between_0_and_1():
+    model = joblib.load(REDUCED_MODEL_PATH)
+    X, _ = _toy_patients(n=200)
+    X[["ca", "thal", "slope"]] = np.nan  # as in most external patients
+    risk = model.predict_proba(X)[:, 1]
+    assert ((risk >= 0) & (risk <= 1)).all() and risk.std() > 0
+
+
+@same_sklearn
+@pytest.mark.skipif(not CLEVELAND_CSV.exists(), reason="run python data/download_data.py first")
+def test_saved_reduced_model_gives_the_numbers_in_metrics_json():
+    saved = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())["reduced"]
+    _, X_test, _, y_test = load_clean()
+    metrics = ev.evaluate(y_test, joblib.load(REDUCED_MODEL_PATH).predict_proba(X_test)[:, 1], saved["threshold"])
+    for key in ev.METRIC_KEYS:
+        assert metrics[key] == pytest.approx(saved[key]), key
+
+
+def test_reduced_model_uses_the_setting_chosen_in_the_comparison():
+    results = json.loads((REPO_ROOT / "models" / "model_comparison.json").read_text())
+    assert results["logistic_regression_reduced"]["settings"]["C"] == LOGISTIC_C_REDUCED

@@ -3,6 +3,9 @@
 - ZeroR baseline: every model is compared with it, so we can show that the
   model learns more than "always predict the most common class".
 - Risk model: logistic regression, the model behind the app.
+- Reduced model: the same logistic regression without ca, thal and slope,
+  which are missing for most patients outside Cleveland. Used for the
+  external validation, next to the full model.
 - Comparison: random forest and gradient boosting, only to check whether a
   more complex model would do better.
 - Settings and models are compared with 5-fold stratified cross-validation
@@ -43,12 +46,19 @@ N_FOLDS = 5
 # Regularisation strength of the risk model, chosen by compare_models()
 # (5-fold CV on the training set, Brier score). See models/model_comparison.json.
 LOGISTIC_C = 0.3
+LOGISTIC_C_REDUCED = 0.3  # same procedure, for the reduced model
+
+# Left out of the reduced model: imaging tests (fluoroscopy, thallium scan) and
+# the ST slope, missing for most patients in Hungary, Switzerland and VA.
+REDUCED_DROP = ("ca", "thal", "slope")
+REDUCED_FEATURES = [name for name in FEATURE_NAMES if name not in REDUCED_DROP]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = REPO_ROOT / "models"
 MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
 COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
+REDUCED_MODEL_PATH = MODELS_DIR / "risk_model_reduced.joblib"
 
 # Placeholder cut-offs for the low / medium / high risk bands, so the app can
 # already read them from metrics.json. The real ones are chosen on 16 Dec.
@@ -84,8 +94,11 @@ def run_zero_r(X_train, X_test, y_train, y_test):
 # ------------------------------------------------------ logistic regression
 
 
-def build_preprocessor():
+def build_preprocessor(features=FEATURE_NAMES):
     """Imputation, scaling and one-hot encoding, learned from the training data only.
+
+    Only the columns in `features` are used; any other column of the input is
+    ignored (that is how the reduced model leaves out ca, thal and slope).
 
     Numeric: missing -> training median, then standardised (mean 0, sd 1),
     so the logistic regression coefficients are comparable (explain.py uses them).
@@ -101,8 +114,8 @@ def build_preprocessor():
         ("onehot", OneHotEncoder(handle_unknown="ignore")),
     ])
     return ColumnTransformer([
-        ("numeric", numeric, NUMERIC_FEATURES),
-        ("categorical", categorical, CATEGORICAL_FEATURES),
+        ("numeric", numeric, [name for name in NUMERIC_FEATURES if name in features]),
+        ("categorical", categorical, [name for name in CATEGORICAL_FEATURES if name in features]),
     ])
 
 
@@ -121,6 +134,24 @@ def build_logistic_regression():
 def train_logistic_regression(X_train, y_train):
     """Fit the logistic regression pipeline on the training data and return it."""
     return build_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
+
+
+def build_reduced_logistic_regression():
+    """Logistic regression without ca, thal and slope, same steps as the risk model.
+
+    Takes the same input as the risk model (all FEATURE_NAMES columns, NaN
+    allowed) and ignores the three dropped columns, so the external centres can
+    be scored with both models from one table (docs/interfaces.md, section 3).
+    """
+    return Pipeline([
+        ("preprocess", build_preprocessor(REDUCED_FEATURES)),
+        ("model", LogisticRegression(C=LOGISTIC_C_REDUCED, max_iter=1000, random_state=SEED)),
+    ])
+
+
+def train_reduced_logistic_regression(X_train, y_train):
+    """Fit the reduced model on the training data and return it."""
+    return build_reduced_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
 
 
 # ------------------------------------------------------------ tree models
@@ -203,6 +234,9 @@ MODEL_GRIDS = {
     "logistic_regression": (build_logistic_regression, {
         "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
     }),
+    "logistic_regression_reduced": (build_reduced_logistic_regression, {
+        "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
+    }),
     "random_forest": (build_random_forest, {
         "model__max_depth": [3, 5, None],
         "model__min_samples_leaf": [1, 5, 10],
@@ -254,25 +288,29 @@ def compare_models(X_train, y_train, grids=None):
 def format_comparison(results):
     """Table with one row per model: mean ± sd over the folds."""
     keys = ("brier", "roc_auc", "sensitivity", "specificity")
-    lines = [f"{'5-fold CV, training set':<24}" + "".join(f"{key:>17}" for key in keys)]
+    lines = [f"{'5-fold CV, training set':<30}" + "".join(f"{key:>17}" for key in keys)]
     for name, result in results.items():
         cells = "".join(f"{result['mean'][k]:>9.3f} ± {result['std'][k]:.3f}" for k in keys)
-        lines.append(f"{name:<24}{cells}  {result['settings'] or ''}")
+        lines.append(f"{name:<30}{cells}  {result['settings'] or ''}")
     return "\n".join(lines)
 
 
 # ------------------------------------------------------------- metrics.json
 
 
-def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=None, note=None):
+def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=None, note=None,
+                         reduced_metrics=None):
     """Put together the content of models/metrics.json (docs/interfaces.md, section 4).
 
     Top level: the risk model's metrics with the agreed keys. Also:
-    "zero_r" (the baseline, same keys), "risk_bands", "sklearn_version"
+    "zero_r" (the baseline, same keys), "reduced" (the reduced model, same keys),
+    "risk_bands", "sklearn_version"
     (risk_model.joblib only loads with this scikit-learn version) and an optional "note".
     """
     report = {"model": model_name, **model_metrics}
     report["zero_r"] = {key: value for key, value in zero_r_metrics.items() if key != "model"}
+    if reduced_metrics is not None:
+        report["reduced"] = {key: value for key, value in reduced_metrics.items() if key != "model"}
     report["risk_bands"] = dict(risk_bands or PLACEHOLDER_RISK_BANDS)
     report["sklearn_version"] = sklearn.__version__
     if note:
@@ -283,7 +321,8 @@ def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=N
 def main():
     parser = argparse.ArgumentParser(description="Train ZeroR and the logistic regression, print CV and test metrics.")
     parser.add_argument("--data", default=CLEVELAND_CSV, help="path to heart_cleveland.csv")
-    parser.add_argument("--save", action="store_true", help="write risk_model.joblib and metrics.json "
+    parser.add_argument("--save", action="store_true", help="write risk_model.joblib, risk_model_reduced.joblib "
+                        "and metrics.json "
                         "(with --compare also model_comparison.json) to models/")
     parser.add_argument("--compare", action="store_true", help="also tune and compare all models with CV")
     parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
@@ -304,10 +343,13 @@ def main():
     zero_r = run_zero_r(X_train, X_test, y_train, y_test)
     model = train_logistic_regression(X_train, y_train)
     lr = evaluate(y_test, model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
+    reduced_model = train_reduced_logistic_regression(X_train, y_train)
+    reduced = evaluate(y_test, reduced_model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
 
     report = build_metrics_report(
-        "logistic_regression", lr, zero_r,
+        "logistic_regression", lr, zero_r, reduced_metrics=reduced,
         note=f"Logistic regression, C = {LOGISTIC_C} chosen with 5-fold CV on the training set. "
+             f"Reduced model (no ca, thal, slope): C = {LOGISTIC_C_REDUCED}. "
              "Not calibrated yet; threshold and risk bands are placeholders.",
     )
     print(json.dumps(report, indent=2))
@@ -315,8 +357,10 @@ def main():
     if args.save:
         MODELS_DIR.mkdir(exist_ok=True)
         joblib.dump(model, MODEL_PATH)
+        joblib.dump(reduced_model, REDUCED_MODEL_PATH)
         save_metrics(report, METRICS_PATH)
-        print(f"Saved {MODEL_PATH.relative_to(REPO_ROOT)} and {METRICS_PATH.relative_to(REPO_ROOT)}")
+        for path in (MODEL_PATH, REDUCED_MODEL_PATH, METRICS_PATH):
+            print(f"Saved {path.relative_to(REPO_ROOT)}")
         if args.compare:
             save_metrics(comparison, COMPARISON_PATH)
             print(f"Saved {COMPARISON_PATH.relative_to(REPO_ROOT)}")
