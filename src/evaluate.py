@@ -272,3 +272,46 @@ def risk_band_table(y_true, y_prob, bands):
                "observed_rate": float(y[mask].mean()) if mask.any() else math.nan}
         for band, mask in groups.items()
     }
+
+
+# ------------------------------------------------------------ bootstrap CIs
+
+SUBGROUP_KEYS = ("roc_auc", "brier", "sensitivity", "specificity", "mean_risk", "observed_rate")
+
+
+def _subgroup_values(y, p, threshold):
+    metrics = evaluate(y, p, threshold)
+    return {
+        "roc_auc": metrics["roc_auc"],
+        "brier": metrics["brier"],
+        "sensitivity": metrics["sensitivity"],
+        "specificity": metrics["specificity"],
+        "mean_risk": float(np.mean(p)),
+        "observed_rate": float(np.mean(y)),
+    }
+
+
+def bootstrap_metrics(y_true, y_prob, threshold=DEFAULT_THRESHOLD, n_boot=2000, seed=42, level=0.95):
+    """Metrics of one group with percentile bootstrap confidence intervals.
+
+    Patients are drawn with replacement n_boot times. A draw where a metric
+    cannot be computed (e.g. ROC-AUC with only one class) is skipped for that
+    metric. Returns {metric: {"value", "low", "high"}} for SUBGROUP_KEYS.
+    """
+    y = _labels(y_true)
+    p = _probabilities(y_prob, y.size)
+    point = _subgroup_values(y, p, threshold)
+    rng = np.random.default_rng(seed)
+    draws = {key: [] for key in SUBGROUP_KEYS}
+    for _ in range(n_boot):
+        idx = rng.integers(0, y.size, y.size)
+        for key, value in _subgroup_values(y[idx], p[idx], threshold).items():
+            draws[key].append(value)
+    alpha = (1 - level) / 2
+    result = {}
+    for key in SUBGROUP_KEYS:
+        values = np.array(draws[key], dtype=float)
+        values = values[~np.isnan(values)]
+        low, high = (np.quantile(values, [alpha, 1 - alpha]) if values.size else (math.nan, math.nan))
+        result[key] = {"value": point[key], "low": float(low), "high": float(high)}
+    return result

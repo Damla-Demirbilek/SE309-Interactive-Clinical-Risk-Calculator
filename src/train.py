@@ -17,6 +17,7 @@ Run from the repo root, after `python data/download_data.py`:
     python -m src.train            # print the test metrics
     python -m src.train --cv       # also print 5-fold CV results on the training set
     python -m src.train --compare  # also tune and compare all models (about half a minute)
+    python -m src.train --subgroups  # also subgroup metrics with bootstrap CIs
     python -m src.train --save     # also write the files in models/
 """
 
@@ -40,7 +41,14 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.data_prep import CLEVELAND_CSV, load_clean
-from src.evaluate import METRIC_KEYS, calibration_summary, evaluate, risk_band_table, save_metrics
+from src.evaluate import (
+    METRIC_KEYS,
+    bootstrap_metrics,
+    calibration_summary,
+    evaluate,
+    risk_band_table,
+    save_metrics,
+)
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, NUMERIC_FEATURES
 
 SEED = 42
@@ -63,6 +71,7 @@ METRICS_PATH = MODELS_DIR / "metrics.json"
 COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
 REDUCED_MODEL_PATH = MODELS_DIR / "risk_model_reduced.joblib"
 CALIBRATION_PATH = MODELS_DIR / "calibration.json"
+SUBGROUP_PATH = MODELS_DIR / "subgroup_metrics.json"
 
 # Calibration (15 Dec): Platt scaling did not lower the CV Brier score, so the
 # logistic regression is used as it is (see models/calibration.json).
@@ -363,6 +372,49 @@ def out_of_fold_summary(build, X_train, y_train, threshold=THRESHOLD, bands=None
     }
 
 
+# -------------------------------------------------------------- subgroups
+
+AGE_CUT = 55
+SUBGROUPS = {
+    "women": lambda X: X["sex"] == 0,
+    "men": lambda X: X["sex"] == 1,
+    f"age_under_{AGE_CUT}": lambda X: X["age"] < AGE_CUT,
+    f"age_{AGE_CUT}_and_over": lambda X: X["age"] >= AGE_CUT,
+}
+
+
+def subgroup_metrics(X, y, risk, threshold=THRESHOLD, n_boot=2000):
+    """Metrics with 95% bootstrap CIs for every subgroup in SUBGROUPS, plus all patients.
+
+    Meant for the out-of-fold risks of the training set: with ~20 women in
+    the test set, test-set subgroups would be far too small.
+    """
+    X = X.reset_index(drop=True)
+    y = pd.Series(np.asarray(y), name="target")
+    risk = np.asarray(risk)
+    groups = {"all": pd.Series(True, index=X.index), **{name: rule(X) for name, rule in SUBGROUPS.items()}}
+    results = {}
+    for name, mask in groups.items():
+        mask = mask.to_numpy()
+        results[name] = {
+            "n": int(mask.sum()),
+            "n_disease": int(y[mask].sum()),
+            **bootstrap_metrics(y[mask], risk[mask], threshold, n_boot=n_boot),
+        }
+    return results
+
+
+def format_subgroups(results):
+    """Table: one row per group, value [95% CI] for ROC-AUC, sensitivity and specificity."""
+    def cell(metric):
+        return f"{metric['value']:.2f} [{metric['low']:.2f}–{metric['high']:.2f}]"
+    lines = [f"{'group':<17}{'n':>5}{'disease':>9}  {'ROC-AUC':<19}{'sensitivity':<19}{'specificity':<19}"]
+    for name, r in results.items():
+        lines.append(f"{name:<17}{r['n']:>5}{r['n_disease']:>9}  {cell(r['roc_auc']):<19}"
+                     f"{cell(r['sensitivity']):<19}{cell(r['specificity']):<19}")
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------- metrics.json
 
 
@@ -394,6 +446,7 @@ def main():
                         "(with --compare also model_comparison.json) to models/")
     parser.add_argument("--compare", action="store_true", help="also tune and compare all models with CV")
     parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
+    parser.add_argument("--subgroups", action="store_true", help="also compute subgroup metrics (out-of-fold, bootstrap CIs)")
     args = parser.parse_args()
 
     X_train, X_test, y_train, y_test = load_clean(args.data)
@@ -430,6 +483,10 @@ def main():
              f"Threshold {THRESHOLD:g}: a missed patient counts {FN_COST_RATIO}x as harmful as a false alarm.",
     )
     oof = out_of_fold_summary(build_logistic_regression, X_train, y_train)
+    if args.subgroups:
+        oof_risk = cross_validate(build_logistic_regression(), X_train, y_train)["oof_risk"]
+        subgroups = subgroup_metrics(X_train, y_train, oof_risk)
+        print(format_subgroups(subgroups))
     report["calibration"] = {
         "method": CALIBRATION,
         "test": calibration_summary(y_test, risk),
@@ -448,6 +505,9 @@ def main():
         save_metrics(report, METRICS_PATH)
         for path in (MODEL_PATH, REDUCED_MODEL_PATH, METRICS_PATH):
             print(f"Saved {path.relative_to(REPO_ROOT)}")
+        if args.subgroups:
+            save_metrics(subgroups, SUBGROUP_PATH)
+            print(f"Saved {SUBGROUP_PATH.relative_to(REPO_ROOT)}")
         if args.compare:
             save_metrics(comparison, COMPARISON_PATH)
             save_metrics(calibration, CALIBRATION_PATH)
