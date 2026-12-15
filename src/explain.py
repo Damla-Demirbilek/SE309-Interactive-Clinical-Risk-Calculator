@@ -159,6 +159,39 @@ def top_contributions(contributions, n=TOP_N):
     return dict(ordered[:n])
 
 
+def plot_contributions(contributions, n=TOP_N, title=None, values=None):
+    """Horizontal bars for one patient: red raises the risk, blue lowers it.
+
+    contributions: output of explain(); the n largest are drawn, largest at the top.
+    values: optional dict of the patient's form values, shown next to each label.
+    """
+    import matplotlib.pyplot as plt
+
+    from src.plot_style import COLORS, apply_style
+
+    apply_style()
+    top = list(top_contributions(contributions, n).items())[::-1]
+    labels = []
+    for name, _ in top:
+        label = FEATURES[name]["label"]
+        if values is not None and name in values:
+            value = values[name]
+            options = FEATURES[name].get("options")
+            shown = options.get(value, value) if options else f"{value:g} {FEATURES[name].get('unit') or ''}".strip()
+            label = f"{label}: {shown}"
+        labels.append(label)
+    sizes = [value for _, value in top]
+    colours = [COLORS["raises_risk"] if v > 0 else COLORS["lowers_risk"] for v in sizes]
+
+    fig, ax = plt.subplots(figsize=(6.8, 0.5 * len(top) + 1.6))
+    ax.barh(labels, sizes, color=colours)
+    ax.axvline(0, color=COLORS["reference"], linewidth=0.8)
+    ax.set_xlabel("Contribution (log-odds): + raises the risk, − lowers it")
+    ax.set_title(title or f"Top {len(top)} variables for this patient")
+    fig.tight_layout()
+    return fig
+
+
 # ------------------------------------------------------- global importance
 
 
