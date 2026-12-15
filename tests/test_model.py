@@ -561,3 +561,49 @@ def test_committed_calibration_choice_matches_the_code():
     assert metrics["calibration"]["method"] == CALIBRATION
     rates = metrics["risk_band_rates"]["cv_out_of_fold"]
     assert rates["low"]["observed_rate"] < rates["medium"]["observed_rate"] < rates["high"]["observed_rate"]
+
+
+# --------------------------------------------------------------- subgroups
+
+from src.train import SUBGROUP_PATH, SUBGROUPS, format_subgroups, subgroup_metrics  # noqa: E402
+
+
+def test_bootstrap_ci_contains_the_value_and_narrows_with_more_patients():
+    rng = np.random.default_rng(3)
+
+    def width(n):
+        p = rng.uniform(0, 1, n)
+        y = (rng.random(n) < p).astype(int)
+        result = ev.bootstrap_metrics(y, p, n_boot=300)
+        auc = result["roc_auc"]
+        assert auc["low"] <= auc["value"] <= auc["high"]
+        return auc["high"] - auc["low"]
+
+    assert width(1000) < width(60)
+
+
+def test_bootstrap_is_reproducible():
+    y, p = [0, 1, 0, 1, 1, 0, 1, 0], [0.2, 0.7, 0.4, 0.9, 0.6, 0.1, 0.3, 0.5]
+    assert ev.bootstrap_metrics(y, p, n_boot=200) == ev.bootstrap_metrics(y, p, n_boot=200)
+
+
+def test_subgroup_metrics_cover_every_group():
+    X, y = _toy_patients(n=200)
+    risk = train_logistic_regression(X, y).predict_proba(X)[:, 1]
+    results = subgroup_metrics(X, y, risk, n_boot=100)
+
+    assert list(results) == ["all", *SUBGROUPS]
+    assert results["women"]["n"] + results["men"]["n"] == results["all"]["n"] == 200
+    assert results["age_under_55"]["n"] + results["age_55_and_over"]["n"] == 200
+    assert results["women"]["n_disease"] == int(y[X["sex"] == 0].sum())
+    assert "women" in format_subgroups(results)
+
+
+def test_committed_subgroup_metrics():
+    results = json.loads(SUBGROUP_PATH.read_text())
+    assert set(results) == {"all", *SUBGROUPS}
+    assert results["all"]["n"] == 227  # out-of-fold risks of the whole training set
+    for group in results.values():
+        for key in ev.SUBGROUP_KEYS:
+            metric = group[key]
+            assert metric["low"] <= metric["value"] <= metric["high"], key
