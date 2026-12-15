@@ -1,0 +1,79 @@
+{
+  "full": {
+    "hungary": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    },
+    "switzerland": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    },
+    "va": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    }
+  },
+  "reduced": {
+    "hungary": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    },
+    "switzerland": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    },
+    "va": {
+      "threshold": null,
+      "roc_auc": null,
+      "pr_auc": null,
+      "brier": null,
+      "sensitivity": null,
+      "specificity": null,
+      "ppv": null,
+      "npv": null,
+      "accuracy": null,
+      "n_test": null
+    }
+  },
+  "note": "Draft (Dec 15): agreed keys, values are null. Real values on Dec 17."
+}

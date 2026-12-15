@@ -2,15 +2,17 @@
 
 - ZeroR baseline: every model is compared with it, so we can show that the
   model learns more than "always predict the most common class".
-- Draft logistic regression: a quick first model so the app, the
-  explanations and the external validation can start.
-- 5-fold stratified cross-validation on the training set only. Models and
-  settings are compared with it; the test set is used once, at the end.
+- Risk model: logistic regression, the model behind the app.
+- Comparison: random forest and gradient boosting, only to check whether a
+  more complex model would do better.
+- Settings and models are compared with 5-fold stratified cross-validation
+  on the training set only. Only ZeroR and the risk model are scored on the test set.
 
 Run from the repo root, after `python data/download_data.py`:
-    python -m src.train          # print the test metrics
-    python -m src.train --cv     # also print 5-fold CV results on the training set
-    python -m src.train --save   # also write models/risk_model.joblib and models/metrics.json
+    python -m src.train            # print the test metrics
+    python -m src.train --cv       # also print 5-fold CV results on the training set
+    python -m src.train --compare  # also tune and compare all models (about half a minute)
+    python -m src.train --save     # also write the files in models/
 """
 
 import argparse
@@ -24,24 +26,29 @@ import sklearn
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from src.data_prep import CLEVELAND_CSV, load_clean
 from src.evaluate import METRIC_KEYS, evaluate, save_metrics
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, NUMERIC_FEATURES
 
 SEED = 42
-TEST_SIZE = 0.25  # docs/interfaces.md, shared settings
 N_FOLDS = 5
 
+# Regularisation strength of the risk model, chosen by compare_models()
+# (5-fold CV on the training set, Brier score). See models/model_comparison.json.
+LOGISTIC_C = 0.3
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CLEVELAND_CSV = REPO_ROOT / "data" / "heart_cleveland.csv"
 MODELS_DIR = REPO_ROOT / "models"
 MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
+COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
 
 # Placeholder cut-offs for the low / medium / high risk bands, so the app can
 # already read them from metrics.json. The real ones are chosen on 16 Dec.
@@ -107,7 +114,7 @@ def build_logistic_regression():
     """
     return Pipeline([
         ("preprocess", build_preprocessor()),
-        ("model", LogisticRegression(max_iter=1000, random_state=SEED)),
+        ("model", LogisticRegression(C=LOGISTIC_C, max_iter=1000, random_state=SEED)),
     ])
 
 
@@ -116,22 +123,23 @@ def train_logistic_regression(X_train, y_train):
     return build_logistic_regression().fit(X_train[FEATURE_NAMES], y_train)
 
 
-# ------------------------------------------------------------------ data
+# ------------------------------------------------------------ tree models
 
 
-def load_split(path=CLEVELAND_CSV):
-    """Read the raw Cleveland file and split it into train and test.
+def build_random_forest():
+    """Random forest with the same preprocessing. Only used for comparison."""
+    return Pipeline([
+        ("preprocess", build_preprocessor()),
+        ("model", RandomForestClassifier(n_estimators=300, random_state=SEED)),
+    ])
 
-    Temporary: used until Damla's data_prep.load_clean() is in main. It gives
-    the same split (stratified, test_size=0.25, seed 42; checked on PR 28).
-    """
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found. Run `python data/download_data.py` first.")
-    df = pd.read_csv(path, na_values="?")
-    y = (df["num"] > 0).astype(int).rename("target")
-    X = df.drop(columns="num")
-    return train_test_split(X, y, test_size=TEST_SIZE, stratify=y, random_state=SEED)
+
+def build_gradient_boosting():
+    """Gradient boosting with the same preprocessing. Only used for comparison."""
+    return Pipeline([
+        ("preprocess", build_preprocessor()),
+        ("model", GradientBoostingClassifier(random_state=SEED)),
+    ])
 
 
 # ----------------------------------------------------- cross-validation
@@ -187,6 +195,72 @@ def format_cv(name, result):
     return "\n".join(lines)
 
 
+# ------------------------------------------------------ model comparison
+
+# Settings tried for each model. The grids are small on purpose: with 227
+# training patients a large search mostly finds noise.
+MODEL_GRIDS = {
+    "logistic_regression": (build_logistic_regression, {
+        "model__C": [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0],
+    }),
+    "random_forest": (build_random_forest, {
+        "model__max_depth": [3, 5, None],
+        "model__min_samples_leaf": [1, 5, 10],
+    }),
+    "gradient_boosting": (build_gradient_boosting, {
+        "model__n_estimators": [50, 100, 200],
+        "model__learning_rate": [0.03, 0.1],
+        "model__max_depth": [1, 2, 3],
+    }),
+}
+
+
+def tune(name, X_train, y_train, grids=None):
+    """Pick the settings of one model with 5-fold CV on the training set.
+
+    The Brier score decides, because the app shows the risk as a percentage:
+    the probability itself has to be good, not only the ranking (ROC-AUC).
+    Returns the unfitted pipeline with the best settings, and those settings.
+    """
+    build, grid = (grids or MODEL_GRIDS)[name]
+    search = GridSearchCV(build(), grid, scoring="neg_brier_score", cv=make_folds(), refit=False)
+    search.fit(X_train[FEATURE_NAMES], y_train)
+    return build().set_params(**search.best_params_), search.best_params_
+
+
+def compare_models(X_train, y_train, grids=None):
+    """Tune every model, then score ZeroR and the tuned models on the same folds.
+
+    Uses the training set only. The scores of the tuned models are slightly
+    optimistic, because the same folds chose the settings.
+    Returns {model name: {"settings", "mean", "std"}}.
+    """
+    grids = grids or MODEL_GRIDS
+    candidates = {"zero_r": (build_zero_r(), {})}
+    for name in grids:
+        candidates[name] = tune(name, X_train, y_train, grids)
+
+    results = {}
+    for name, (estimator, settings) in candidates.items():
+        cv = cross_validate(estimator, X_train, y_train)
+        results[name] = {
+            "settings": {key.removeprefix("model__"): value for key, value in settings.items()},
+            "mean": cv["mean"],
+            "std": cv["std"],
+        }
+    return results
+
+
+def format_comparison(results):
+    """Table with one row per model: mean ± sd over the folds."""
+    keys = ("brier", "roc_auc", "sensitivity", "specificity")
+    lines = [f"{'5-fold CV, training set':<24}" + "".join(f"{key:>17}" for key in keys)]
+    for name, result in results.items():
+        cells = "".join(f"{result['mean'][k]:>9.3f} ± {result['std'][k]:.3f}" for k in keys)
+        lines.append(f"{name:<24}{cells}  {result['settings'] or ''}")
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------- metrics.json
 
 
@@ -209,11 +283,13 @@ def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=N
 def main():
     parser = argparse.ArgumentParser(description="Train ZeroR and the logistic regression, print CV and test metrics.")
     parser.add_argument("--data", default=CLEVELAND_CSV, help="path to heart_cleveland.csv")
-    parser.add_argument("--save", action="store_true", help="write models/risk_model.joblib and models/metrics.json")
+    parser.add_argument("--save", action="store_true", help="write risk_model.joblib and metrics.json "
+                        "(with --compare also model_comparison.json) to models/")
+    parser.add_argument("--compare", action="store_true", help="also tune and compare all models with CV")
     parser.add_argument("--cv", action="store_true", help="also run 5-fold stratified CV on the training set")
     args = parser.parse_args()
 
-    X_train, X_test, y_train, y_test = load_split(args.data)
+    X_train, X_test, y_train, y_test = load_clean(args.data)
     print(f"Train: {len(y_train)} patients ({y_train.mean():.1%} with heart disease)")
     print(f"Test:  {len(y_test)} patients ({y_test.mean():.1%} with heart disease)")
 
@@ -221,14 +297,18 @@ def main():
         print(format_cv("ZeroR", cross_validate(build_zero_r(), X_train, y_train)))
         print(format_cv("Logistic regression", cross_validate(build_logistic_regression(), X_train, y_train)))
 
+    if args.compare:
+        comparison = compare_models(X_train, y_train)
+        print(format_comparison(comparison))
+
     zero_r = run_zero_r(X_train, X_test, y_train, y_test)
     model = train_logistic_regression(X_train, y_train)
     lr = evaluate(y_test, model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
 
     report = build_metrics_report(
         "logistic_regression", lr, zero_r,
-        note="Draft: logistic regression with default settings on the raw Cleveland data. "
-             "Real version on 11 Dec, calibrated on 15 Dec. Risk bands are placeholders until 16 Dec.",
+        note=f"Logistic regression, C = {LOGISTIC_C} chosen with 5-fold CV on the training set. "
+             "Not calibrated yet; threshold and risk bands are placeholders.",
     )
     print(json.dumps(report, indent=2))
 
@@ -237,6 +317,9 @@ def main():
         joblib.dump(model, MODEL_PATH)
         save_metrics(report, METRICS_PATH)
         print(f"Saved {MODEL_PATH.relative_to(REPO_ROOT)} and {METRICS_PATH.relative_to(REPO_ROOT)}")
+        if args.compare:
+            save_metrics(comparison, COMPARISON_PATH)
+            print(f"Saved {COMPARISON_PATH.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,17 @@
 # Pinned versions so Colab, CI and our laptops give the same results.
-# numpy/pandas/scikit-learn/matplotlib match the Google Colab runtime (Python 3.12),
-# so the notebook's setup cell does not need a runtime restart.
 # Owner: Hamit — change a version only in a PR, and say why in docs/decisions.md.
+#
+# Two Python versions are supported: 3.12 (CI, older Colab) and 3.13 (Colab since
+# December 2026). numpy 2.0.2 and pandas 2.2.2 have no ready-made wheels for 3.13,
+# so pip would try to build them from source and hang; on 3.13 the nearest
+# versions with wheels are used instead. scikit-learn stays 1.6.1 on both,
+# because models/risk_model.joblib only loads with the version it was saved with.
 
 # Data and modelling
-numpy==2.0.2
-pandas==2.2.2
+numpy==2.0.2; python_version < "3.13"
+numpy==2.1.3; python_version >= "3.13"
+pandas==2.2.2; python_version < "3.13"
+pandas==2.2.3; python_version >= "3.13"
 scikit-learn==1.6.1
 joblib==1.4.2
 
@@ -15,5 +21,7 @@ matplotlib==3.10.0
 # App
 streamlit==1.50.0
 
-# Tests
+# Tests (pytest, and running the notebook from start to end in CI)
 pytest==8.3.5
+nbclient==0.10.2
+ipykernel==6.29.5
