@@ -23,7 +23,19 @@ import joblib
 import numpy as np
 
 from src.data_prep import EXTERNAL_CSV, load_external
-from src.evaluate import DEFAULT_THRESHOLD, METRIC_KEYS, evaluate, save_metrics
+from sklearn.linear_model import LogisticRegression
+
+from src.evaluate import (
+    DEFAULT_THRESHOLD,
+    METRIC_KEYS,
+    brier,
+    evaluate,
+    roc_auc,
+    save_metrics,
+    sensitivity,
+    specificity,
+    to_labels,
+)
 
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 MODEL_PATHS = {
@@ -33,6 +45,9 @@ MODEL_PATHS = {
 OUTPUT_PATH = MODELS_DIR / "external_metrics.json"
 CLEVELAND_METRICS_PATH = MODELS_DIR / "metrics.json"
 CENTRES = list(EXTERNAL_CSV)  # "hungary", "switzerland", "va"
+
+N_BOOTSTRAP = 1000
+SEED = 42
 
 
 def load_model(name):
@@ -64,7 +79,46 @@ def calibration_in_the_large(y, risk):
     return {"mean_predicted_risk": float(np.mean(risk)), "observed_rate": float(np.mean(y))}
 
 
-def evaluate_centre(model, centre, threshold):
+def calibration_slope(y, risk):
+    """Intercept and slope of a logistic fit of the outcome on the model's log-odds.
+
+    Slope 1 and intercept 0 = perfectly calibrated. Slope below 1 means the
+    risks are too extreme; the intercept shows a shift up or down.
+    """
+    p = np.clip(np.asarray(risk, dtype=float), 1e-6, 1 - 1e-6)
+    log_odds = np.log(p / (1 - p)).reshape(-1, 1)
+    y = np.asarray(y)
+    if len(np.unique(y)) < 2:
+        return {"calibration_intercept": None, "calibration_slope": None}
+    fit = LogisticRegression(C=1e10, max_iter=1000).fit(log_odds, y)  # C=1e10: no penalty
+    return {"calibration_intercept": float(fit.intercept_[0]), "calibration_slope": float(fit.coef_[0][0])}
+
+
+def bootstrap_ci(y, risk, threshold, n_boot=N_BOOTSTRAP, seed=SEED):
+    """95% bootstrap intervals for ROC-AUC, Brier, sensitivity and specificity.
+
+    Patients are drawn with replacement; a draw without both classes gives NaN
+    for the metrics that need both and is left out of that metric's interval.
+    """
+    y = np.asarray(y)
+    risk = np.asarray(risk, dtype=float)
+    rng = np.random.default_rng(seed)
+    draws = {"roc_auc": [], "brier": [], "sensitivity": [], "specificity": []}
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(y), len(y))
+        y_b, p_b = y[idx], risk[idx]
+        labels = to_labels(p_b, threshold)
+        draws["roc_auc"].append(roc_auc(y_b, p_b))
+        draws["brier"].append(brier(y_b, p_b))
+        draws["sensitivity"].append(sensitivity(y_b, labels))
+        draws["specificity"].append(specificity(y_b, labels))
+    return {
+        name: [float(np.nanpercentile(values, 2.5)), float(np.nanpercentile(values, 97.5))]
+        for name, values in draws.items()
+    }
+
+
+def evaluate_centre(model, centre, threshold, n_boot=N_BOOTSTRAP):
     """All metrics of one model in one centre."""
     X, y = load_external(centre)
     risk = predict_risk(model, X)
@@ -72,6 +126,8 @@ def evaluate_centre(model, centre, threshold):
     result["n_disease"] = int(y.sum())
     result["n_no_disease"] = int(len(y) - y.sum())
     result.update(calibration_in_the_large(y, risk))
+    result.update(calibration_slope(y, risk))
+    result["ci_95"] = bootstrap_ci(y, risk, threshold, n_boot=n_boot)
     return result
 
 
@@ -87,7 +143,8 @@ def run(threshold=None):
         results[name] = {centre: evaluate_centre(model, centre, threshold) for centre in CENTRES}
     results["note"] = (
         f"Threshold {threshold} from metrics.json. Models trained on Cleveland only, "
-        "never on these centres. A model shown with nulls was not saved yet."
+        f"never on these centres. ci_95: {N_BOOTSTRAP} bootstrap draws, seed {SEED}. "
+        "A model shown with nulls was not saved yet."
     )
     return results
 
