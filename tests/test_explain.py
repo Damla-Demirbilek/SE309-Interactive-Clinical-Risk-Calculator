@@ -25,6 +25,7 @@ from src.explain import (
     log_odds_parts,
     mean_abs_contributions,
     permutation_table,
+    plot_contributions,
     plot_importance_comparison,
     top_contributions,
 )
@@ -233,3 +234,16 @@ def test_plot_importance_comparison(toy_model):
     fig = plot_importance_comparison(table, spearman)
     assert len(fig.axes) == 2
     assert "Spearman" in fig._suptitle.get_text()
+
+
+
+def test_plot_contributions(toy_model):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    contributions = explain(toy_model, PATIENT)
+    fig = plot_contributions(contributions, n=5, values=PATIENT)
+    ax = fig.axes[0]
+    assert len(ax.patches) == 5
+    labels = [t.get_text() for t in ax.get_yticklabels()]
+    assert labels[-1].startswith(FEATURES[next(iter(contributions))]["label"])   # largest at the top
