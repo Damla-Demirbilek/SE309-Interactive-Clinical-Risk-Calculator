@@ -1,40 +1,112 @@
 {
   "full": {
     "hungary": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.5,
+      "roc_auc": 0.8871938980329186,
+      "pr_auc": 0.8463994419590513,
+      "brier": 0.13630483810002259,
+      "sensitivity": 0.5283018867924528,
+      "specificity": 0.9680851063829787,
+      "ppv": 0.9032258064516129,
+      "npv": 0.7844827586206896,
+      "accuracy": 0.8095238095238095,
+      "n_test": 294,
+      "n_disease": 106,
+      "n_no_disease": 188,
+      "mean_predicted_risk": 0.27380660799134565,
+      "observed_rate": 0.36054421768707484,
+      "calibration_intercept": 0.9882992200117635,
+      "calibration_slope": 1.3802902329596027,
+      "ci_95": {
+        "roc_auc": [
+          0.8415163176570544,
+          0.9262369501659036
+        ],
+        "brier": [
+          0.11286987125213443,
+          0.16167117420325625
+        ],
+        "sensitivity": [
+          0.42857142857142855,
+          0.625
+        ],
+        "specificity": [
+          0.9405405405405406,
+          0.9896399628005845
+        ]
+      }
     },
     "switzerland": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.5,
+      "roc_auc": 0.767391304347826,
+      "pr_auc": 0.978127984825738,
+      "brier": 0.25589038291797755,
+      "sensitivity": 0.5826086956521739,
+      "specificity": 0.875,
+      "ppv": 0.9852941176470589,
+      "npv": 0.12727272727272726,
+      "accuracy": 0.6016260162601627,
+      "n_test": 123,
+      "n_disease": 115,
+      "n_no_disease": 8,
+      "mean_predicted_risk": 0.5380512802001078,
+      "observed_rate": 0.9349593495934959,
+      "calibration_intercept": 2.988323277960639,
+      "calibration_slope": 0.7595463105618354,
+      "ci_95": {
+        "roc_auc": [
+          0.5706407956735917,
+          0.9285774818401937
+        ],
+        "brier": [
+          0.2124748902518722,
+          0.29639093326052673
+        ],
+        "sensitivity": [
+          0.4957983193277311,
+          0.664002732240437
+        ],
+        "specificity": [
+          0.5714285714285714,
+          1.0
+        ]
+      }
     },
     "va": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.5,
+      "roc_auc": 0.6975917883932097,
+      "pr_auc": 0.8514763011330615,
+      "brier": 0.28649125690648325,
+      "sensitivity": 0.5167785234899329,
+      "specificity": 0.8235294117647058,
+      "ppv": 0.8953488372093024,
+      "npv": 0.3684210526315789,
+      "accuracy": 0.595,
+      "n_test": 200,
+      "n_disease": 149,
+      "n_no_disease": 51,
+      "mean_predicted_risk": 0.43064858119750155,
+      "observed_rate": 0.745,
+      "calibration_intercept": 1.4328761429170742,
+      "calibration_slope": 0.5958791015011258,
+      "ci_95": {
+        "roc_auc": [
+          0.6096489539211911,
+          0.7752085422868584
+        ],
+        "brier": [
+          0.25055184694680815,
+          0.3208968681557334
+        ],
+        "sensitivity": [
+          0.43308066486345,
+          0.5959931506849314
+        ],
+        "specificity": [
+          0.7114772727272728,
+          0.9200158730158731
+        ]
+      }
     }
   },
   "reduced": {
@@ -75,5 +147,5 @@
       "n_test": null
     }
   },
-  "note": "Draft (Dec 15): agreed keys, values are null. Real values on Dec 17."
+  "note": "Threshold 0.5 from metrics.json. Models trained on Cleveland only, never on these centres. ci_95: 1000 bootstrap draws, seed 42. A model shown with nulls was not saved yet."
 }
