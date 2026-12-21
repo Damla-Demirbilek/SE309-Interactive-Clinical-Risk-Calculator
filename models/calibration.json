@@ -1,0 +1,48 @@
+{
+  "logistic_regression": {
+    "none": {
+      "brier_mean": 0.12403309009987984,
+      "brier_std": 0.022993729066650374,
+      "oof_calibration": {
+        "mean_risk": 0.4617968284885369,
+        "observed_rate": 0.4581497797356828,
+        "slope": 1.0888004316732007,
+        "intercept": -0.010765305064655369
+      }
+    },
+    "sigmoid": {
+      "brier_mean": 0.12430001846377565,
+      "brier_std": 0.02305891248110464,
+      "oof_calibration": {
+        "mean_risk": 0.4601222487295312,
+        "observed_rate": 0.4581497797356828,
+        "slope": 1.0395669296872647,
+        "intercept": -0.007297120836877552
+      }
+    },
+    "chosen": "none"
+  },
+  "logistic_regression_reduced": {
+    "none": {
+      "brier_mean": 0.1524216335528011,
+      "brier_std": 0.015085091245074296,
+      "oof_calibration": {
+        "mean_risk": 0.46110471775342343,
+        "observed_rate": 0.4581497797356828,
+        "slope": 1.0630501893058826,
+        "intercept": -0.008354127366765225
+      }
+    },
+    "sigmoid": {
+      "brier_mean": 0.1534450212020876,
+      "brier_std": 0.014482064744253158,
+      "oof_calibration": {
+        "mean_risk": 0.45794755175706725,
+        "observed_rate": 0.4581497797356828,
+        "slope": 1.0589997683946295,
+        "intercept": 0.01188851986481827
+      }
+    },
+    "chosen": "none"
+  }
+}

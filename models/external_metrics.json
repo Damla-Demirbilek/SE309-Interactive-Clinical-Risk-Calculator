@@ -1,15 +1,15 @@
 {
   "full": {
     "hungary": {
-      "threshold": 0.5,
+      "threshold": 0.25,
       "roc_auc": 0.8871938980329186,
       "pr_auc": 0.8463994419590513,
       "brier": 0.13630483810002259,
-      "sensitivity": 0.5283018867924528,
-      "specificity": 0.9680851063829787,
-      "ppv": 0.9032258064516129,
-      "npv": 0.7844827586206896,
-      "accuracy": 0.8095238095238095,
+      "sensitivity": 0.7830188679245284,
+      "specificity": 0.8404255319148937,
+      "ppv": 0.7345132743362832,
+      "npv": 0.8729281767955801,
+      "accuracy": 0.8197278911564626,
       "n_test": 294,
       "n_disease": 106,
       "n_no_disease": 188,
@@ -27,25 +27,25 @@
           0.16167117420325625
         ],
         "sensitivity": [
-          0.42857142857142855,
-          0.625
+          0.6972477064220184,
+          0.8584115491195137
         ],
         "specificity": [
-          0.9405405405405406,
-          0.9896399628005845
+          0.7894736842105263,
+          0.8894486243371553
         ]
       }
     },
     "switzerland": {
-      "threshold": 0.5,
+      "threshold": 0.25,
       "roc_auc": 0.767391304347826,
       "pr_auc": 0.978127984825738,
       "brier": 0.25589038291797755,
-      "sensitivity": 0.5826086956521739,
-      "specificity": 0.875,
-      "ppv": 0.9852941176470589,
-      "npv": 0.12727272727272726,
-      "accuracy": 0.6016260162601627,
+      "sensitivity": 0.8434782608695652,
+      "specificity": 0.375,
+      "ppv": 0.9509803921568627,
+      "npv": 0.14285714285714285,
+      "accuracy": 0.8130081300813008,
       "n_test": 123,
       "n_disease": 115,
       "n_no_disease": 8,
@@ -63,25 +63,25 @@
           0.29639093326052673
         ],
         "sensitivity": [
-          0.4957983193277311,
-          0.664002732240437
+          0.7758133433283358,
+          0.9067796610169492
         ],
         "specificity": [
-          0.5714285714285714,
-          1.0
+          0.0,
+          0.7783333333333329
         ]
       }
     },
     "va": {
-      "threshold": 0.5,
+      "threshold": 0.25,
       "roc_auc": 0.6975917883932097,
       "pr_auc": 0.8514763011330615,
       "brier": 0.28649125690648325,
-      "sensitivity": 0.5167785234899329,
-      "specificity": 0.8235294117647058,
-      "ppv": 0.8953488372093024,
-      "npv": 0.3684210526315789,
-      "accuracy": 0.595,
+      "sensitivity": 0.7986577181208053,
+      "specificity": 0.49019607843137253,
+      "ppv": 0.8206896551724138,
+      "npv": 0.45454545454545453,
+      "accuracy": 0.72,
       "n_test": 200,
       "n_disease": 149,
       "n_no_disease": 51,
@@ -99,53 +99,125 @@
           0.3208968681557334
         ],
         "sensitivity": [
-          0.43308066486345,
-          0.5959931506849314
+          0.7345478595478596,
+          0.8562324929971988
         ],
         "specificity": [
-          0.7114772727272728,
-          0.9200158730158731
+          0.34778428093645486,
+          0.6326530612244898
         ]
       }
     }
   },
   "reduced": {
     "hungary": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.25,
+      "roc_auc": 0.8761541549578482,
+      "pr_auc": 0.8323126120040714,
+      "brier": 0.1308088324536563,
+      "sensitivity": 0.9056603773584906,
+      "specificity": 0.6117021276595744,
+      "ppv": 0.5680473372781065,
+      "npv": 0.92,
+      "accuracy": 0.717687074829932,
+      "n_test": 294,
+      "n_disease": 106,
+      "n_no_disease": 188,
+      "mean_predicted_risk": 0.3994366541662123,
+      "observed_rate": 0.36054421768707484,
+      "calibration_intercept": -0.24760061433609662,
+      "calibration_slope": 1.1297377877745405,
+      "ci_95": {
+        "roc_auc": [
+          0.8274632287790181,
+          0.9171272954697839
+        ],
+        "brier": [
+          0.10960853757368409,
+          0.15412063240513302
+        ],
+        "sensitivity": [
+          0.8469191522762952,
+          0.9570006863417982
+        ],
+        "specificity": [
+          0.5497253343460923,
+          0.6825957556935818
+        ]
+      }
     },
     "switzerland": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.25,
+      "roc_auc": 0.7413043478260869,
+      "pr_auc": 0.9767139657075954,
+      "brier": 0.1635210362726617,
+      "sensitivity": 0.9391304347826087,
+      "specificity": 0.25,
+      "ppv": 0.9473684210526315,
+      "npv": 0.2222222222222222,
+      "accuracy": 0.8943089430894309,
+      "n_test": 123,
+      "n_disease": 115,
+      "n_no_disease": 8,
+      "mean_predicted_risk": 0.6607504930457471,
+      "observed_rate": 0.9349593495934959,
+      "calibration_intercept": 2.43819095214212,
+      "calibration_slope": 0.7601357777777908,
+      "ci_95": {
+        "roc_auc": [
+          0.5640313390313391,
+          0.9180465763524973
+        ],
+        "brier": [
+          0.12940503423488137,
+          0.2005074664783137
+        ],
+        "sensitivity": [
+          0.8918862612612612,
+          0.981651376146789
+        ],
+        "specificity": [
+          0.0,
+          0.6371212121212114
+        ]
+      }
     },
     "va": {
-      "threshold": null,
-      "roc_auc": null,
-      "pr_auc": null,
-      "brier": null,
-      "sensitivity": null,
-      "specificity": null,
-      "ppv": null,
-      "npv": null,
-      "accuracy": null,
-      "n_test": null
+      "threshold": 0.25,
+      "roc_auc": 0.7354915120410581,
+      "pr_auc": 0.872987229378152,
+      "brier": 0.17562785432168318,
+      "sensitivity": 0.9731543624161074,
+      "specificity": 0.1568627450980392,
+      "ppv": 0.7712765957446809,
+      "npv": 0.6666666666666666,
+      "accuracy": 0.765,
+      "n_test": 200,
+      "n_disease": 149,
+      "n_no_disease": 51,
+      "mean_predicted_risk": 0.6716336932407961,
+      "observed_rate": 0.745,
+      "calibration_intercept": 0.6042219736408201,
+      "calibration_slope": 0.6792439673881541,
+      "ci_95": {
+        "roc_auc": [
+          0.6454787575407521,
+          0.8082568645579301
+        ],
+        "brier": [
+          0.1472677603261321,
+          0.20729705254257072
+        ],
+        "sensitivity": [
+          0.9452054794520548,
+          0.9936708860759493
+        ],
+        "specificity": [
+          0.061224489795918366,
+          0.25540168745414515
+        ]
+      }
     }
   },
-  "note": "Threshold 0.5 from metrics.json. Models trained on Cleveland only, never on these centres. ci_95: 1000 bootstrap draws, seed 42. A model shown with nulls was not saved yet."
+  "note": "Threshold 0.25 from metrics.json. Models trained on Cleveland only, never on these centres. ci_95: 1000 bootstrap draws, seed 42. A model shown with nulls was not saved yet."
 }
