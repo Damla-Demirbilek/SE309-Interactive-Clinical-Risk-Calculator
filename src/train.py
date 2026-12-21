@@ -3,6 +3,8 @@
 - ZeroR baseline: every model is compared with it, so we can show that the
   model learns more than "always predict the most common class".
 - Risk model: logistic regression, the model behind the app.
+- Calibration, threshold and risk bands: see CALIBRATION, THRESHOLD and
+  RISK_BANDS below; the reasons are in docs/decisions.md.
 - Reduced model: the same logistic regression without ca, thal and slope,
   which are missing for most patients outside Cleveland. Used for the
   external validation, next to the full model.
@@ -27,6 +29,7 @@ import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
@@ -37,7 +40,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.data_prep import CLEVELAND_CSV, load_clean
-from src.evaluate import METRIC_KEYS, evaluate, save_metrics
+from src.evaluate import METRIC_KEYS, calibration_summary, evaluate, risk_band_table, save_metrics
 from src.schema import CATEGORICAL_FEATURES, FEATURE_NAMES, NUMERIC_FEATURES
 
 SEED = 42
@@ -59,10 +62,23 @@ MODEL_PATH = MODELS_DIR / "risk_model.joblib"
 METRICS_PATH = MODELS_DIR / "metrics.json"
 COMPARISON_PATH = MODELS_DIR / "model_comparison.json"
 REDUCED_MODEL_PATH = MODELS_DIR / "risk_model_reduced.joblib"
+CALIBRATION_PATH = MODELS_DIR / "calibration.json"
 
-# Placeholder cut-offs for the low / medium / high risk bands, so the app can
-# already read them from metrics.json. The real ones are chosen on 16 Dec.
-PLACEHOLDER_RISK_BANDS = {"low_max": 0.2, "high_min": 0.5}
+# Calibration (15 Dec): Platt scaling did not lower the CV Brier score, so the
+# logistic regression is used as it is (see models/calibration.json).
+CALIBRATION = "none"
+
+# Threshold (16 Dec). We count a missed patient with heart disease (false
+# negative) as 3 times as harmful as an unnecessary further test (false
+# positive). For well-calibrated risks the threshold with the lowest expected
+# harm is then 1 / (1 + 3) = 0.25.
+FN_COST_RATIO = 3
+THRESHOLD = 1 / (1 + FN_COST_RATIO)
+
+# Risk bands shown in the app: low below the threshold; high from 0.75, where a
+# patient would be flagged even if a false alarm were 3 times as harmful as a
+# miss (the same rule turned around); medium in between.
+RISK_BANDS = {"low_max": THRESHOLD, "high_min": FN_COST_RATIO / (1 + FN_COST_RATIO)}
 
 
 # ------------------------------------------------------------------ ZeroR
@@ -84,11 +100,11 @@ def train_zero_r(X_train, y_train):
     return build_zero_r().fit(X_train, y_train)
 
 
-def run_zero_r(X_train, X_test, y_train, y_test):
+def run_zero_r(X_train, X_test, y_train, y_test, threshold=THRESHOLD):
     """Train ZeroR and return its metrics on the test set."""
     model = train_zero_r(X_train, y_train)
     risk = model.predict_proba(X_test)[:, 1]
-    return {"model": "zero_r", **evaluate(y_test, risk)}
+    return {"model": "zero_r", **evaluate(y_test, risk, threshold)}
 
 
 # ------------------------------------------------------ logistic regression
@@ -146,6 +162,22 @@ def build_reduced_logistic_regression():
     return Pipeline([
         ("preprocess", build_preprocessor(REDUCED_FEATURES)),
         ("model", LogisticRegression(C=LOGISTIC_C_REDUCED, max_iter=1000, random_state=SEED)),
+    ])
+
+
+def calibrate(pipeline):
+    """Same pipeline with Platt (sigmoid) calibration around the logistic regression.
+
+    The calibrator is learned from 5-fold out-of-fold predictions on the training
+    data; the logistic regression itself is then refitted on all of it
+    (ensemble=False), so there is still exactly one set of coefficients.
+    explain.py reads that logistic regression, i.e. the log-odds before calibration.
+    Sigmoid, not isotonic: 227 patients are too few for a step function.
+    """
+    return Pipeline([
+        ("preprocess", clone(pipeline.named_steps["preprocess"])),
+        ("model", CalibratedClassifierCV(clone(pipeline.named_steps["model"]), method="sigmoid",
+                                         cv=make_folds(), ensemble=False)),
     ])
 
 
@@ -295,6 +327,42 @@ def format_comparison(results):
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------ calibration
+
+
+def compare_calibration(X_train, y_train):
+    """Out-of-fold check of calibration, with and without Platt scaling.
+
+    For the full and the reduced model: CV Brier score (mean, sd) and the
+    calibration of the out-of-fold risks of all training patients. Platt scaling
+    is used only if it lowers the CV Brier score.
+    """
+    results = {}
+    for name, build in (("logistic_regression", build_logistic_regression),
+                        ("logistic_regression_reduced", build_reduced_logistic_regression)):
+        results[name] = {}
+        for method, estimator in (("none", build()), ("sigmoid", calibrate(build()))):
+            cv = cross_validate(estimator, X_train, y_train)
+            results[name][method] = {
+                "brier_mean": cv["mean"]["brier"],
+                "brier_std": cv["std"]["brier"],
+                "oof_calibration": calibration_summary(y_train, cv["oof_risk"]),
+            }
+        better = results[name]["sigmoid"]["brier_mean"] < results[name]["none"]["brier_mean"]
+        results[name]["chosen"] = "sigmoid" if better else "none"
+    return results
+
+
+def out_of_fold_summary(build, X_train, y_train, threshold=THRESHOLD, bands=None):
+    """Calibration, metrics at the threshold and risk-band rates of the out-of-fold risks."""
+    oof = cross_validate(build(), X_train, y_train)["oof_risk"]
+    return {
+        "metrics": evaluate(y_train, oof, threshold),
+        "calibration": calibration_summary(y_train, oof),
+        "risk_bands": risk_band_table(y_train, oof, bands or RISK_BANDS),
+    }
+
+
 # ------------------------------------------------------------- metrics.json
 
 
@@ -311,7 +379,7 @@ def build_metrics_report(model_name, model_metrics, zero_r_metrics, risk_bands=N
     report["zero_r"] = {key: value for key, value in zero_r_metrics.items() if key != "model"}
     if reduced_metrics is not None:
         report["reduced"] = {key: value for key, value in reduced_metrics.items() if key != "model"}
-    report["risk_bands"] = dict(risk_bands or PLACEHOLDER_RISK_BANDS)
+    report["risk_bands"] = dict(risk_bands or RISK_BANDS)
     report["sklearn_version"] = sklearn.__version__
     if note:
         report["note"] = note
@@ -340,18 +408,37 @@ def main():
         comparison = compare_models(X_train, y_train)
         print(format_comparison(comparison))
 
+    if args.compare:
+        calibration = compare_calibration(X_train, y_train)
+        for name, result in calibration.items():
+            print(f"{name}: CV Brier without calibration {result['none']['brier_mean']:.4f}, "
+                  f"with Platt scaling {result['sigmoid']['brier_mean']:.4f} -> {result['chosen']}")
+
     zero_r = run_zero_r(X_train, X_test, y_train, y_test)
     model = train_logistic_regression(X_train, y_train)
-    lr = evaluate(y_test, model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
+    risk = model.predict_proba(X_test[FEATURE_NAMES])[:, 1]
+    lr = evaluate(y_test, risk, THRESHOLD)
     reduced_model = train_reduced_logistic_regression(X_train, y_train)
-    reduced = evaluate(y_test, reduced_model.predict_proba(X_test[FEATURE_NAMES])[:, 1])
+    reduced_risk = reduced_model.predict_proba(X_test[FEATURE_NAMES])[:, 1]
+    reduced = evaluate(y_test, reduced_risk, THRESHOLD)
 
     report = build_metrics_report(
         "logistic_regression", lr, zero_r, reduced_metrics=reduced,
         note=f"Logistic regression, C = {LOGISTIC_C} chosen with 5-fold CV on the training set. "
              f"Reduced model (no ca, thal, slope): C = {LOGISTIC_C_REDUCED}. "
-             "Not calibrated yet; threshold and risk bands are placeholders.",
+             f"No extra calibration (Platt scaling did not lower the CV Brier score). "
+             f"Threshold {THRESHOLD:g}: a missed patient counts {FN_COST_RATIO}x as harmful as a false alarm.",
     )
+    oof = out_of_fold_summary(build_logistic_regression, X_train, y_train)
+    report["calibration"] = {
+        "method": CALIBRATION,
+        "test": calibration_summary(y_test, risk),
+        "cv_out_of_fold": oof["calibration"],
+    }
+    report["risk_band_rates"] = {
+        "test": risk_band_table(y_test, risk, RISK_BANDS),
+        "cv_out_of_fold": oof["risk_bands"],
+    }
     print(json.dumps(report, indent=2))
 
     if args.save:
@@ -363,7 +450,9 @@ def main():
             print(f"Saved {path.relative_to(REPO_ROOT)}")
         if args.compare:
             save_metrics(comparison, COMPARISON_PATH)
-            print(f"Saved {COMPARISON_PATH.relative_to(REPO_ROOT)}")
+            save_metrics(calibration, CALIBRATION_PATH)
+            for path in (COMPARISON_PATH, CALIBRATION_PATH):
+                print(f"Saved {path.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":
