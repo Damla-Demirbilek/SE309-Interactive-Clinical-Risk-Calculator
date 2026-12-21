@@ -32,7 +32,7 @@
 **Question.** Given 13 routine clinical and test values of an adult with chest pain, how likely is it that coronary angiography will show heart disease (more than 50% narrowing in at least one major vessel)?
 
 **What we built.**
-- A logistic-regression model trained on the public UCI Heart Disease data from the Cleveland Clinic (303 patients). Cleaning, filling missing values, scaling and encoding are all part of the model pipeline and are learned on the training set only.
+- A logistic-regression model trained on 227 of the 303 Cleveland Clinic patients in the public UCI Heart Disease data; the other 76 are kept for the test. Cleaning, filling missing values, scaling and encoding are all part of the model pipeline and are learned on the training set only.
 - A Streamlit app ([live version](https://se309-heart-risk.streamlit.app/)): the user fills in a form, the app checks that every value is possible, and shows the risk as a percentage, a risk band (low / medium / high) and a chart of the values that raise or lower this patient's risk. An *About / Limits* page explains what the model can and cannot do.
 - An evaluation that goes beyond accuracy: ROC-AUC, Brier score, sensitivity and specificity at the chosen threshold, calibration, and subgroup results with bootstrap confidence intervals.
 - **Extension (group of 4):** a usability test with five users (tasks and SUS questionnaire) and a model card.
@@ -106,8 +106,8 @@ GitHub Actions runs the same tests on every pull request to `main` (`.github/wor
 │   ├── schema.py              # the 13 inputs: labels, units, ranges, options
 │   ├── data_prep.py           # loading, cleaning, target, train/test split, external centres
 │   ├── eda.py                 # exploration tables and figures
-│   ├── train.py               # model pipelines and training
-│   ├── evaluate.py            # metrics, threshold, calibration
+│   ├── train.py               # model pipelines, training, threshold and risk bands
+│   ├── evaluate.py            # metrics and calibration
 │   ├── explain.py             # per-patient contributions
 │   ├── external_validation.py # tests the saved models on Hungary, Switzerland and VA
 │   ├── usability.py           # SUS scores and task results
