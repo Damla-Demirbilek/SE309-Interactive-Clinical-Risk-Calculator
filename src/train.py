@@ -42,6 +42,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.data_prep import CLEVELAND_CSV, load_clean
 from src.evaluate import (
+    DEFAULT_THRESHOLD,
     METRIC_KEYS,
     bootstrap_metrics,
     calibration_summary,
@@ -109,11 +110,17 @@ def train_zero_r(X_train, y_train):
     return build_zero_r().fit(X_train, y_train)
 
 
-def run_zero_r(X_train, X_test, y_train, y_test, threshold=THRESHOLD):
-    """Train ZeroR and return its metrics on the test set."""
+def run_zero_r(X_train, X_test, y_train, y_test):
+    """Train ZeroR and return its metrics on the test set.
+
+    ZeroR always answers with the most common class, so its labels come from
+    0.5 (which class is more likely), not from the risk model's THRESHOLD:
+    its constant risk of 46% is above 0.25 and would turn "always no disease"
+    into "always disease".
+    """
     model = train_zero_r(X_train, y_train)
     risk = model.predict_proba(X_test)[:, 1]
-    return {"model": "zero_r", **evaluate(y_test, risk, threshold)}
+    return {"model": "zero_r", **evaluate(y_test, risk, DEFAULT_THRESHOLD)}
 
 
 # ------------------------------------------------------ logistic regression
