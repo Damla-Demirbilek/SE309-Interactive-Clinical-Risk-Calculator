@@ -117,20 +117,24 @@ Draft: Dec 5 (with a toy model) · Real: Dec 13 · Chart format agreed by Hamit 
 
 ## 7. `models/external_metrics.json` — Damla → Zeynep Selin, Caner
 
-Same keys as `metrics.json`, one block per centre and model:
+Exactly the same metric keys as `metrics.json` (`METRIC_KEYS` in `src/evaluate.py`), one block per model and centre; `n_test` is the number of patients in that centre. Written by `src/external_validation.py`; the models are never retrained on these centres.
 
 ```json
 {
   "full": {
-    "hungary":     {"roc_auc": 0.0, "brier": 0.0, "sensitivity": 0.0, "specificity": 0.0, "n": 0},
+    "hungary":     {"threshold": 0.5, "roc_auc": 0.0, "pr_auc": 0.0, "brier": 0.0, "sensitivity": 0.0,
+                    "specificity": 0.0, "ppv": 0.0, "npv": 0.0, "accuracy": 0.0, "n_test": 294},
     "switzerland": {"...": "..."},
     "va":          {"...": "..."}
   },
-  "reduced": {"...": "..."}
+  "reduced": {"hungary": {"...": "..."}, "switzerland": {"...": "..."}, "va": {"...": "..."}},
+  "note": "..."
 }
 ```
 
-Draft: Dec 15 (same keys, placeholder values) · Real: Dec 17
+A metric that cannot be computed is `null` (same rule as `metrics.json`). Confidence intervals and calibration are added next to these keys on Dec 17.
+
+Draft: Dec 15 (same keys, values `null`) · Real: Dec 17
 
 ## 8. `src/plot_style.py` — Caner → everyone
 
