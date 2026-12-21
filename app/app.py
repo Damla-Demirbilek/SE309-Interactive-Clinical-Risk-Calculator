@@ -14,6 +14,7 @@ import streamlit as st
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
 from src.schema import FEATURES  # noqa: E402
+from risk import load_metrics, load_model, predict_risk, risk_band  # noqa: E402
 from validation import validate  # noqa: E402
 
 APP_TITLE = "Interactive Clinical Risk Calculator"
@@ -21,6 +22,17 @@ DISCLAIMER = (
     "This tool is for educational purposes only. "
     "It is not a diagnostic or treatment tool and must not be used for medical decisions."
 )
+
+
+@st.cache_resource
+def get_model():
+    # loaded once and kept in memory, not again on every button press
+    return load_model()
+
+
+@st.cache_data
+def get_metrics():
+    return load_metrics()
 
 
 def show_header():
@@ -36,7 +48,14 @@ def show_sidebar():
         "The app shows the estimated risk, the risk band and the "
         "variables that increase or decrease the risk."
     )
-    st.sidebar.info("Model: not connected yet")
+    metrics = get_metrics()
+    st.sidebar.header("Model")
+    st.sidebar.write(
+        "Logistic regression trained on the UCI Heart Disease data (Cleveland). "
+        f"On the {metrics['n_test']} test patients: "
+        f"ROC-AUC {metrics['roc_auc']:.2f}, "
+        f"sensitivity {metrics['sensitivity']:.0%}, specificity {metrics['specificity']:.0%}."
+    )
 
 
 def help_text(info):
@@ -112,9 +131,40 @@ def show_errors(errors):
         st.markdown(f"- {error}")
 
 
+def show_band(band):
+    # green / yellow / red box, depending on the band
+    if band == "low":
+        st.success("**Low risk**")
+    elif band == "medium":
+        st.warning("**Medium risk**")
+    else:
+        st.error("**High risk**")
+
+
+def show_band_explanation(bands):
+    low = bands["low_max"]
+    high = bands["high_min"]
+    st.caption(
+        f"Risk bands: low = below {low:.0%}, medium = {low:.0%} to {high:.0%}, "
+        f"high = {high:.0%} or more."
+    )
+
+
 def show_result(patient):
+    metrics = get_metrics()
+    bands = metrics["risk_bands"]
+    risk = predict_risk(get_model(), patient)
+    band = risk_band(risk, bands)
+
     st.subheader("Result")
-    st.info("Risk calculation will be added when the model is ready.")
+    st.metric("Estimated risk of heart disease", f"{risk:.0%}")
+    show_band(band)
+    show_band_explanation(bands)
+    st.write(
+        f"The model estimates that about {risk:.0%} of patients with values like these "
+        "have heart disease. This is an estimate from past data, not a diagnosis."
+    )
+
     with st.expander("Entered values"):
         st.json(patient)
     st.warning(DISCLAIMER, icon="⚠️")

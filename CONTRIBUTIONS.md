@@ -41,6 +41,8 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-04 — reviewed the final schema ranges and Hamit's CI, requirements and Colab PRs
 - 2026-12-08 — `tests/test_validation.py` (35 tests) and numpy fix in `validate()`
 - 2026-12-08 — form built from `src/schema.py` (13 fields, units, ranges, help texts) and the "not a diagnostic tool" warning
+- 2026-12-12 — `validate()`: required fields and "not a possible value" checks from `possible_min`/`possible_max`
+- 2026-12-15 — real model connected: `app/risk.py`, risk %, low / medium / high band from `metrics.json`, 19 tests
 
 ## Hamit İşcioğlu — @hamitiscioglu-cmd (230201073)
 
