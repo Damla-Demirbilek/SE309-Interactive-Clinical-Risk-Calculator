@@ -21,7 +21,6 @@
 
 ## How to install and run
 
-<!-- Zeynep Selin — 22 Dec: Open in Colab badge + step-by-step (Colab and Streamlit) -->
 
 ## Presentation video
 
