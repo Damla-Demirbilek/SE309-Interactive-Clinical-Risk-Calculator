@@ -21,6 +21,47 @@
 
 ## How to install and run
 
+There are three ways to use the project. The live app needs nothing installed; the notebook runs in Google Colab; the last option runs everything on your own computer.
+
+### 1. Live app (no installation)
+
+Open **https://se309-heart-risk.streamlit.app/**, fill in the 13 fields of the patient form and press **Calculate risk**. The app shows the risk as a percentage, the risk band and the five values that raise or lower this patient's risk. The *About / Limits* page is in the sidebar. If the app has been idle, Streamlit may first show a "wake up" button; the app starts again in about a minute.
+
+### 2. Notebook in Google Colab
+
+1. Click the **Open in Colab** badge at the top of this page.
+2. Run the first cell (*Setup*). It clones this repository, installs the scikit-learn version the saved model needs and downloads the UCI data. It takes about a minute and does not need a runtime restart.
+3. Choose **Runtime → Run all**. Every section runs from start to end; figures are saved to `images/`.
+
+### 3. On your own computer
+
+You need Python 3.12 or 3.13 and Git.
+
+~~~bash
+git clone https://github.com/Damla-Demirbilek/SE309-Interactive-Clinical-Risk-Calculator.git
+cd SE309-Interactive-Clinical-Risk-Calculator
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+~~~
+
+**Run the app:**
+
+~~~bash
+streamlit run app/app.py
+~~~
+
+The app opens at http://localhost:8501. It uses the saved model in `models/`, so it does not need the data download.
+
+**Download the data** (needed for the notebook, for retraining and for some of the tests):
+
+~~~bash
+python data/download_data.py
+~~~
+
+**Notes**
+- Keep scikit-learn at the version in `requirements.txt` (1.6.1): `models/risk_model.joblib` only loads with the version it was saved with.
+- Start the app from the repository root, as above; `app/app.py` imports `src/` from there.
 
 ## Presentation video
 
