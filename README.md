@@ -136,7 +136,7 @@ python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other ce
 | Reduced model, test set | 0.93 | 0.115 | 0.97 | 0.61 |
 | ZeroR baseline, test set | 0.50 | 0.248 | 0.00 | 1.00 |
 
-The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5.
+The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5. The [model card](docs/model_card.md) sums up what the model is for, its results and its limits.
 
 ![Calibration curve: predicted risk against the observed share with heart disease](images/calibration_curve.png)
 
@@ -217,6 +217,7 @@ python -m pytest -v
 │   ├── data_note.md           # data note
 │   ├── decisions.md           # decision log with dates
 │   ├── interfaces.md          # agreed inputs and outputs between parts
+│   ├── model_card.md          # model card: intended use, results, limits
 │   └── usability/             # usability protocol, scenarios, SUS form, results
 └── images/                    # figures saved by the code
 ```
@@ -228,7 +229,7 @@ python -m pytest -v
 | Member | Main responsibilities | Main files / parts |
 |---|---|---|
 | @Damla-Demirbilek | Repository setup, data, data preparation, external validation (extra analysis) | |
-| @Canertsz | Baseline, models, evaluation, calibration, model card | |
+| @Canertsz | Baseline, models, evaluation, calibration, subgroup results, model card | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `models/`, `docs/model_card.md`; notebook §6, §7.1–7.2, §9–10; README model section |
 | @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | |
 | @hamitiscioglu-cmd | Explainability, usability test, tests/CI, Colab | |
 
@@ -236,11 +237,19 @@ Every member commits their own work from their own GitHub account. Details per m
 
 ## External code, libraries and AI tools
 
-<!-- Everyone — 22 Dec; Caner collects -->
+Versions are pinned in [`requirements.txt`](requirements.txt).
 
 | What | Used for | Where |
 |---|---|---|
-| | | |
+| pandas, NumPy | Loading, cleaning and summarising the data; calculations | `src/`, `app/risk.py`, notebook |
+| scikit-learn 1.6.1 | Model pipelines, ZeroR, cross-validation, comparison models, metrics, permutation importance | `src/train.py`, `src/evaluate.py`, `src/explain.py`, `src/data_prep.py` |
+| joblib | Saving and loading the trained models | `models/*.joblib` |
+| Matplotlib | All figures | `src/plot_style.py`, `src/eda.py`, `src/evaluate.py`, `src/explain.py`, `src/usability.py` |
+| Streamlit, Streamlit Community Cloud | The web app and its hosting | `app/` |
+| pytest, nbclient, ipykernel, GitHub Actions | Tests, and running the notebook from start to end on every pull request | `tests/`, `.github/workflows/tests.yml` |
+| Google Colab | Running the notebook | `notebooks/project.ipynb` |
+| Claude Code (Anthropic), an AI assistant, used by Caner | Helped write the code, tests, figures and texts of Caner's part (model, evaluation, calibration, subgroups, model card, notebook sections 6, 7.1–7.2, 9 and 10, README model section) and his pull request reviews | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `docs/model_card.md`, notebook, README |
+| AI tools and external code used by Damla, Zeynep Selin and Hamit | *To be filled in by each member* | |
 
 ## Report
 
