@@ -9,8 +9,10 @@ from app.risk import (
     load_metrics,
     load_model,
     predict_risk,
+    reasons_in_words,
     risk_band,
     to_model_input,
+    top_reasons,
 )
 from src.schema import FEATURE_NAMES
 
@@ -99,3 +101,20 @@ def test_high_risk_patient_scores_higher_than_low_risk_patient(model):
     low = patient(age=40, sex=0, cp=3, thalach=175, exang=0, oldpeak=0.0, slope=1, ca=0, thal=3)
     high = patient(age=65, sex=1, cp=4, thalach=110, exang=1, oldpeak=3.0, slope=2, ca=2, thal=7)
     assert predict_risk(model, high) > predict_risk(model, low)
+
+
+# ------------------------------------------------------------ explanation
+
+
+def test_top_reasons_gives_five_variables_largest_first(model):
+    reasons = top_reasons(model, patient())
+    assert len(reasons) == 5
+    assert set(reasons) <= set(FEATURE_NAMES)
+    sizes = [abs(value) for value in reasons.values()]
+    assert sizes == sorted(sizes, reverse=True)
+
+
+def test_reasons_in_words_splits_by_sign():
+    raises, lowers = reasons_in_words({"cp": 1.2, "thalach": -0.7, "ca": 0.4})
+    assert raises == ["Chest pain type", "Major vessels coloured by fluoroscopy"]
+    assert lowers == ["Maximum heart rate during exercise"]
