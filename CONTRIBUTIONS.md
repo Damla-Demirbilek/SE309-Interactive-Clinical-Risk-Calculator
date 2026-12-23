@@ -36,7 +36,7 @@ Each member keeps their own section up to date from their own account (add a lin
 
 **Responsible for:** Streamlit app, input validation, intended use and limits, deployment, improvements from the usability test.
 
-**Main files / parts:** `app/app.py`, `app/validation.py`, `app/pages/about_limits.py`, `tests/test_validation.py`; notebook §8; report: abstract, app and validation method, limitations, conclusion.
+**Main files / parts:** `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, `tests/test_validation.py`, `tests/test_risk.py`, `tests/test_about_page.py`, the live app on Streamlit Community Cloud; notebook §8 and conclusion; README "How to install and run"; report: abstract, app and validation method, limitations, conclusion.
 
 **Done so far:**
 - 2026-12-02 — Streamlit app skeleton (`app/app.py`)
@@ -46,6 +46,19 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-08 — form built from `src/schema.py` (13 fields, units, ranges, help texts) and the "not a diagnostic tool" warning
 - 2026-12-12 — `validate()`: required fields and "not a possible value" checks from `possible_min`/`possible_max`
 - 2026-12-15 — real model connected: `app/risk.py`, risk %, low / medium / high band from `metrics.json`, 19 tests
+- 2026-12-15 — About / Limits page (`app/pages/about_limits.py`): intended use, who the results do not apply to, data, test metrics next to ZeroR from `metrics.json`, risk bands; 5 tests
+- 2026-12-15 — reviews of Hamit's PRs (#49, #55, #56)
+- 2026-12-17 — app deployed on Streamlit Community Cloud: https://se309-heart-risk.streamlit.app/ (from a fork of this repository, because Community Cloud only lets repository admins deploy; the fork is synced after app changes on `main`)
+- 2026-12-17 — reviews of Hamit's PRs (#81, #82)
+- 2026-12-22 — contribution chart under the result ("What drives this estimate"), `top_reasons()` and `reasons_in_words()` in `app/risk.py`, 2 tests
+
+**How my part works:**
+- **Form (`app/app.py`).** The 13 fields are built in a loop from `src/schema.py`: numeric fields get the unit, the form range and a step (0.1 for ST depression), categorical fields show the option names but return the codes the model expects. Every field starts empty, so nothing is filled in by accident. The "not a diagnostic tool" warning is shown above the form and again under the result.
+- **Validation (`app/validation.py`).** `validate(patient)` returns `(is_valid, errors)`. For each field, in form order, it checks: missing (None / NaN) → "is required"; not a number; outside `possible_min` / `possible_max` → "not a possible value, check for a typing error" (e.g. cholesterol 2400); outside the form range → "must be between … and …"; unknown option. One clear message per field; the rules come from `schema.py`, so the form, validation and `data_prep.py` cannot disagree. 42 tests in `tests/test_validation.py`.
+- **Risk (`app/risk.py`, no Streamlit inside so it can be tested).** The form values become a one-row DataFrame in `FEATURE_NAMES` order and go to the saved pipeline (`models/risk_model.joblib`); `predict_proba(...)[0, 1]` is the risk. `risk_band()` reads the cut-offs from `metrics.json` (low < 25% ≤ medium < 75% ≤ high), so when Caner changed the bands the app followed without a code change. The model is loaded once (`st.cache_resource`).
+- **Explanation in the app.** `top_reasons()` takes the 5 largest contributions from Hamit's `explain()`; the app draws them with `plot_contributions()` (red raises, blue lowers, the patient's value next to each label) and lists what raises and what lowers the risk in words, with a note that this is how the model uses the values, not what causes heart disease.
+- **About / Limits page (`app/pages/about_limits.py`).** Streamlit shows it as a second page. It says what the tool is for, who the results do not apply to (from `docs/data_note.md`), the data source, the test metrics next to ZeroR and what the bands mean; all numbers are read from `metrics.json`.
+- **Deployment.** Streamlit Community Cloud runs `app/app.py` on Python 3.12 with `requirements.txt` (scikit-learn 1.6.1, the version the model was saved with).
 
 ## Hamit İşcioğlu — @hamitiscioglu-cmd (230201073)
 
@@ -57,6 +70,19 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-04 — CI: GitHub Actions runs pytest on every PR (`.github/workflows/tests.yml`, `conftest.py`, `tests/test_smoke.py`)
 - 2026-12-04 — `requirements.txt` with pinned versions (same as Colab)
 - 2026-12-04 — `notebooks/project.ipynb` setup cell; CI and "Open in Colab" badges in the README
+- 2026-12-08 — `src/explain.py`: per-patient contributions, tested with a toy model
+- 2026-12-14 — Colab on Python 3.13 (requirements with wheels for 3.12 and 3.13, setup cell pins only scikit-learn); CI on 3.12 and 3.13 and runs the notebook from start to end
+- 2026-12-14 — `explain.py` tested on the saved model; global importance (permutation importance vs mean |contribution|)
+- 2026-12-14 — usability test protocol, scenario cards, SUS and session sheet (`docs/usability/`)
+- 2026-12-16 — end-to-end test (`tests/test_end_to_end.py`); contribution chart; `src/usability.py`; notebook §7.3–7.4
+- 2026-12-16 — reviews of Caner's PRs (#21, #44, #45, #46, #52, #76, #77, #78)
+
+**How my part works:**
+- **Explanation (`src/explain.py`).** The risk model is a logistic regression, so its log-odds are a sum: intercept + coefficient × input for each model input. `explain(model, patient)` multiplies each coefficient by the patient's (standardised or one-hot) input and adds the one-hot columns of a categorical variable back into one value. The result is one contribution per variable in log-odds: positive raises the risk, negative lowers it, and intercept + all contributions gives back exactly the risk the app shows (tested in `tests/test_explain.py`). A missing value gets the contribution of the value the pipeline imputes.
+- **Global importance.** `compare_importance()` ranks the variables two ways on the test set: the per-patient contributions averaged (mean |contribution|) and permutation importance (drop in ROC-AUC when one variable is shuffled, 30 repeats). Spearman's rank correlation shows how far the two agree.
+- **Usability test (`docs/usability/`, `src/usability.py`).** Five users, three fictional patients, six tasks (enter data, read the risk and band, name the top factors, fix a wrong value, see the effect of one change, find the limits). We record success / with help / failure, time and the 10-item SUS; `usability.py` turns `results.csv` into the SUS score (0–100) and the task table.
+- **Tests and CI (`.github/workflows/tests.yml`).** Every PR to `main` runs pytest on Python 3.12 and 3.13 and runs the notebook from start to end; a PR can only be merged when both checks are green. `tests/test_end_to_end.py` follows the app's path: form values → `validate()` → model → risk, band and explanation.
+- **Colab (`requirements.txt`, notebook setup cell).** Versions are pinned so Colab, CI and laptops agree; in Colab the setup cell only installs the scikit-learn version the saved model needs and keeps Colab's other libraries, so no restart is needed.
 
 ## Code review ring
 

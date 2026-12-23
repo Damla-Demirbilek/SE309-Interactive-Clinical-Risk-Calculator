@@ -7,14 +7,23 @@ Run from the repo root:
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import streamlit as st
 
 # app/ is on the path when started with "streamlit run app/app.py",
 # the repo root is added so that src/ can be imported too
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
+from src.explain import plot_contributions  # noqa: E402
 from src.schema import FEATURES  # noqa: E402
-from risk import load_metrics, load_model, predict_risk, risk_band  # noqa: E402
+from risk import (  # noqa: E402
+    load_metrics,
+    load_model,
+    predict_risk,
+    reasons_in_words,
+    risk_band,
+    top_reasons,
+)
 from validation import validate  # noqa: E402
 
 APP_TITLE = "Interactive Clinical Risk Calculator"
@@ -150,6 +159,24 @@ def show_band_explanation(bands):
     )
 
 
+def show_explanation(patient):
+    st.subheader("What drives this estimate")
+    contributions = top_reasons(get_model(), patient)
+    fig = plot_contributions(contributions, values=patient, title="Top 5 variables for this patient")
+    st.pyplot(fig)
+    plt.close(fig)   # free the figure, Streamlit has already drawn it
+
+    raises, lowers = reasons_in_words(contributions)
+    if raises:
+        st.markdown("🔴 **Raise the risk:** " + ", ".join(raises))
+    if lowers:
+        st.markdown("🔵 **Lower the risk:** " + ", ".join(lowers))
+    st.caption(
+        "Longer bars move the estimate more. This shows how the model uses each value, "
+        "not what causes heart disease."
+    )
+
+
 def show_result(patient):
     metrics = get_metrics()
     bands = metrics["risk_bands"]
@@ -164,6 +191,8 @@ def show_result(patient):
         f"The model estimates that about {risk:.0%} of patients with values like these "
         "have heart disease. This is an estimate from past data, not a diagnosis."
     )
+
+    show_explanation(patient)
 
     with st.expander("Entered values"):
         st.json(patient)

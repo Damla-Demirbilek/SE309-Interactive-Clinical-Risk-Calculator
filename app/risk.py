@@ -11,7 +11,8 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
-from src.schema import FEATURE_NAMES
+from src.explain import explain, top_contributions
+from src.schema import FEATURE_NAMES, FEATURES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = REPO_ROOT / "models" / "risk_model.joblib"
@@ -59,3 +60,19 @@ def risk_band(risk, bands):
     if risk >= bands["high_min"]:
         return "high"
     return "medium"
+
+
+def top_reasons(model, patient, n=5):
+    """The n variables that move this patient's risk the most, largest first.
+
+    Returns {feature: contribution in log-odds}: positive raises the risk,
+    negative lowers it (src/explain.py, docs/interfaces.md section 6).
+    """
+    return top_contributions(explain(model, to_model_input(patient)), n)
+
+
+def reasons_in_words(contributions):
+    """Split the contributions into two lists of labels: (raises the risk, lowers the risk)."""
+    raises = [FEATURES[name]["label"] for name, value in contributions.items() if value > 0]
+    lowers = [FEATURES[name]["label"] for name, value in contributions.items() if value < 0]
+    return raises, lowers
