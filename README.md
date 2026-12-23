@@ -118,8 +118,6 @@ python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other ce
 
 ## Running the tests
 
-<!-- Hamit — 22 Dec: final version -->
-
 From the repository root:
 
 ```bash
@@ -128,7 +126,24 @@ python data/download_data.py      # data is not committed
 python -m pytest -v
 ```
 
-GitHub Actions runs the same tests on every pull request to `main` (`.github/workflows/tests.yml`); a PR is merged only when the **tests** check is green.
+| Test file | What it checks |
+|---|---|
+| `tests/test_smoke.py` | the shared modules import and agree on the interface |
+| `tests/test_validation.py` | input checks: types, ranges, missing and impossible values |
+| `tests/test_data_prep.py` | cleaning, train/test split, no leakage, external centres |
+| `tests/test_eda.py` | exploration tables and figures |
+| `tests/test_plot_style.py` | shared figure style and colours |
+| `tests/test_model.py` | metrics, ZeroR, models, cross-validation, calibration, threshold, subgroups |
+| `tests/test_external_validation.py` | metrics on Hungary, Switzerland and VA |
+| `tests/test_explain.py` | contributions add up to the model's log-odds; global importance |
+| `tests/test_usability.py` | SUS score and task table |
+| `tests/test_risk.py` | the app's risk and band functions (`app/risk.py`) |
+| `tests/test_about_page.py` | the About / Limits page runs and shows every section |
+| `tests/test_end_to_end.py` | form values → validation → model → risk, band and explanation |
+
+**CI.** GitHub Actions ([`tests.yml`](.github/workflows/tests.yml)) runs on every pull request to `main`: it installs `requirements.txt` on Python 3.12 and 3.13 (3.13 is what Google Colab uses), downloads the data, runs pytest and, on 3.13, runs `notebooks/project.ipynb` from start to end. `main` is protected: a PR is merged only after one approval and with both checks green.
+
+**Colab.** The *Open in Colab* badge at the top opens the notebook; run the first cell, then *Runtime → Run all*.
 
 ## Folder structure
 

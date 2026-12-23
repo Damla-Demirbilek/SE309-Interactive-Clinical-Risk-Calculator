@@ -69,6 +69,19 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-04 — CI: GitHub Actions runs pytest on every PR (`.github/workflows/tests.yml`, `conftest.py`, `tests/test_smoke.py`)
 - 2026-12-04 — `requirements.txt` with pinned versions (same as Colab)
 - 2026-12-04 — `notebooks/project.ipynb` setup cell; CI and "Open in Colab" badges in the README
+- 2026-12-08 — `src/explain.py`: per-patient contributions, tested with a toy model
+- 2026-12-14 — Colab on Python 3.13 (requirements with wheels for 3.12 and 3.13, setup cell pins only scikit-learn); CI on 3.12 and 3.13 and runs the notebook from start to end
+- 2026-12-14 — `explain.py` tested on the saved model; global importance (permutation importance vs mean |contribution|)
+- 2026-12-14 — usability test protocol, scenario cards, SUS and session sheet (`docs/usability/`)
+- 2026-12-16 — end-to-end test (`tests/test_end_to_end.py`); contribution chart; `src/usability.py`; notebook §7.3–7.4
+- 2026-12-16 — reviews of Caner's PRs (#21, #44, #45, #46, #52, #76, #77, #78)
+
+**How my part works:**
+- **Explanation (`src/explain.py`).** The risk model is a logistic regression, so its log-odds are a sum: intercept + coefficient × input for each model input. `explain(model, patient)` multiplies each coefficient by the patient's (standardised or one-hot) input and adds the one-hot columns of a categorical variable back into one value. The result is one contribution per variable in log-odds: positive raises the risk, negative lowers it, and intercept + all contributions gives back exactly the risk the app shows (tested in `tests/test_explain.py`). A missing value gets the contribution of the value the pipeline imputes.
+- **Global importance.** `compare_importance()` ranks the variables two ways on the test set: the per-patient contributions averaged (mean |contribution|) and permutation importance (drop in ROC-AUC when one variable is shuffled, 30 repeats). Spearman's rank correlation shows how far the two agree.
+- **Usability test (`docs/usability/`, `src/usability.py`).** Five users, three fictional patients, six tasks (enter data, read the risk and band, name the top factors, fix a wrong value, see the effect of one change, find the limits). We record success / with help / failure, time and the 10-item SUS; `usability.py` turns `results.csv` into the SUS score (0–100) and the task table.
+- **Tests and CI (`.github/workflows/tests.yml`).** Every PR to `main` runs pytest on Python 3.12 and 3.13 and runs the notebook from start to end; a PR can only be merged when both checks are green. `tests/test_end_to_end.py` follows the app's path: form values → `validate()` → model → risk, band and explanation.
+- **Colab (`requirements.txt`, notebook setup cell).** Versions are pinned so Colab, CI and laptops agree; in Colab the setup cell only installs the scikit-learn version the saved model needs and keeps Colab's other libraries, so no restart is needed.
 
 ## Code review ring
 
