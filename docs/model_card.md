@@ -1,6 +1,6 @@
 # Model card: heart disease risk model
 
-Draft (21 Dec), following Mitchell et al., *Model Cards for Model Reporting* (FAT* 2019, [arXiv:1810.03993](https://arxiv.org/abs/1810.03993)). Final version on 23 Dec.
+Final version (23 Dec 2026), following Mitchell et al., *Model Cards for Model Reporting* (FAT* 2019, [arXiv:1810.03993](https://arxiv.org/abs/1810.03993)).
 
 > ⚠️ **For education only.** Not a diagnostic or treatment tool. Do not use it for decisions about a real person.
 
@@ -63,30 +63,29 @@ UCI Heart Disease, Cleveland Clinic ([source](https://archive.ics.uci.edu/datase
 | Age < 55 | 109 | 34 | 0.92 (0.86–0.97) | 0.94 (0.85–1.00) | 0.77 (0.67–0.86) |
 | Age ≥ 55 | 118 | 70 | 0.85 (0.78–0.92) | 0.90 (0.83–0.97) | **0.44 (0.30–0.59)** |
 
-**Other hospitals**, without retraining (`src/external_validation.py`)
+**Other hospitals**, without retraining, at the same threshold of 0.25 (`models/external_metrics.json`, 95% intervals)
 
-| Centre | Model | ROC-AUC | Brier | Mean predicted risk | Observed |
-|---|---|---|---|---|---|
-| Hungary | full | 0.89 (0.84–0.93) | 0.136 | 27% | 36% |
-| | reduced | 0.88 (0.83–0.92) | 0.131 | 40% | 36% |
-| Switzerland (only 8 without disease) | full | 0.77 (0.57–0.93) | 0.256 | 54% | 93% |
-| | reduced | 0.74 (0.56–0.92) | 0.164 | 66% | 93% |
-| VA Long Beach | full | 0.70 (0.61–0.78) | 0.286 | 43% | 74% |
-| | reduced | 0.74 (0.65–0.81) | 0.176 | 67% | 74% |
+| Centre | Model | ROC-AUC | Brier | Sensitivity | Specificity | Mean predicted risk | Observed |
+|---|---|---|---|---|---|---|---|
+| Hungary (294) | full | 0.89 (0.84–0.93) | 0.136 | 0.78 (0.70–0.86) | 0.84 (0.79–0.89) | 27% | 36% |
+|  | reduced | 0.88 (0.83–0.92) | 0.131 | 0.91 (0.85–0.96) | 0.61 (0.55–0.68) | 40% | 36% |
+| Switzerland (123, only 8 without disease) | full | 0.77 (0.57–0.93) | 0.256 | 0.84 (0.78–0.91) | 0.38 (0.00–0.78) | 54% | 93% |
+|  | reduced | 0.74 (0.56–0.92) | 0.164 | 0.94 (0.89–0.98) | 0.25 (0.00–0.64) | 66% | 93% |
+| VA Long Beach (200) | full | 0.70 (0.61–0.78) | 0.286 | 0.80 (0.73–0.86) | 0.49 (0.35–0.63) | 43% | 74% |
+|  | reduced | 0.74 (0.65–0.81) | 0.176 | 0.97 (0.95–0.99) | 0.16 (0.06–0.26) | 67% | 74% |
 
 The model used in the app underestimates the risk in all three hospitals. `ca` and `thal` are missing for most patients there and are filled with the most common Cleveland value, which lowers the risk. The reduced model has a similar ROC-AUC but a better Brier score in every centre.
 
-<!-- Caner, 23 Dec: add sensitivity and specificity at 0.25 from models/external_metrics.json after Damla's re-run, and check this table against that file -->
+At the threshold of 0.25 the full model finds 78–84% of the patients with disease in the other hospitals (94% on the Cleveland test set). The reduced model finds more of them (91–97%), but flags many more patients without disease by mistake: in VA only 16% of them are cleared. In Hungary the reduced model's risks are slightly too high (40% vs 36%). The Swiss specificity rests on 8 patients and says almost nothing.
 
 ## 8. Limits
-
-<!-- Zeynep Selin: please check against notebook section 8 and the About / Limits page -->
 
 - **Old, small and selected data.** 303 patients from one hospital in the 1980s, all already referred for angiography. In the general population the real risk is much lower than what the model shows.
 - **Who is not covered:** people without symptoms, anyone younger than 29 or older than 77 (the ages in Cleveland), and patients of other hospitals, where the shown risk was too low.
 - **Women** with heart disease are missed more often than men (sensitivity 0.75 vs 0.94). With only 16 women with disease the size of the gap is uncertain.
 - **Low risk is not "no risk":** about 1 in 10 patients in the low band had heart disease.
 - **Hard-to-get inputs:** `ca` (fluoroscopy) and `thal` (thallium scan) are not available at a first visit. If they are left empty the model assumes the most common value, which makes the risk look lower.
+- **Exercise test needed:** maximum heart rate, exercise-induced angina, ST depression and ST slope come from an exercise test, so the model fits patients who cannot do one poorly.
 - **Not causes:** the explanation shows how the model uses each value, not what causes heart disease.
 
 ## 9. Ethical considerations
