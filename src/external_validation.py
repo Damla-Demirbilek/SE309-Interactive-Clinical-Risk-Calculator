@@ -5,17 +5,37 @@ Long Beach) is cleaned with the same rules as Cleveland (data_prep.load_external
 and scored with the saved full and reduced models. Results go to
 models/external_metrics.json with the same metric keys as models/metrics.json.
 
+Every centre gets the metrics of metrics.json (at the same threshold as
+Cleveland, read from metrics.json) plus calibration-in-the-large: the mean
+predicted risk next to the observed disease rate, because the disease rate
+differs a lot between centres (36% to 93%).
+
 Run from the repo root, after `python data/download_data.py`:
+    python -m src.external_validation           # compute and save external_metrics.json
     python -m src.external_validation --draft   # placeholder file with the agreed keys
 """
 
 import argparse
+import json
 from pathlib import Path
 
 import joblib
+import numpy as np
 
 from src.data_prep import EXTERNAL_CSV, load_external
-from src.evaluate import METRIC_KEYS, save_metrics
+from sklearn.linear_model import LogisticRegression
+
+from src.evaluate import (
+    DEFAULT_THRESHOLD,
+    METRIC_KEYS,
+    brier,
+    evaluate,
+    roc_auc,
+    save_metrics,
+    sensitivity,
+    specificity,
+    to_labels,
+)
 
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 MODEL_PATHS = {
@@ -23,7 +43,11 @@ MODEL_PATHS = {
     "reduced": MODELS_DIR / "risk_model_reduced.joblib",  # without ca, thal, slope
 }
 OUTPUT_PATH = MODELS_DIR / "external_metrics.json"
+CLEVELAND_METRICS_PATH = MODELS_DIR / "metrics.json"
 CENTRES = list(EXTERNAL_CSV)  # "hungary", "switzerland", "va"
+
+N_BOOTSTRAP = 1000
+SEED = 42
 
 
 def load_model(name):
@@ -41,6 +65,88 @@ def centre_summary(centre):
     """Number of patients and disease rate of one centre (no model needed)."""
     _, y = load_external(centre)
     return {"n_patients": int(len(y)), "disease_rate": float(y.mean())}
+
+
+def cleveland_threshold(path=CLEVELAND_METRICS_PATH):
+    """The threshold used for Cleveland, so every centre is judged the same way."""
+    if not Path(path).exists():
+        return DEFAULT_THRESHOLD
+    return float(json.loads(Path(path).read_text()).get("threshold", DEFAULT_THRESHOLD))
+
+
+def calibration_in_the_large(y, risk):
+    """Mean predicted risk next to the observed disease rate (both 0–1)."""
+    return {"mean_predicted_risk": float(np.mean(risk)), "observed_rate": float(np.mean(y))}
+
+
+def calibration_slope(y, risk):
+    """Intercept and slope of a logistic fit of the outcome on the model's log-odds.
+
+    Slope 1 and intercept 0 = perfectly calibrated. Slope below 1 means the
+    risks are too extreme; the intercept shows a shift up or down.
+    """
+    p = np.clip(np.asarray(risk, dtype=float), 1e-6, 1 - 1e-6)
+    log_odds = np.log(p / (1 - p)).reshape(-1, 1)
+    y = np.asarray(y)
+    if len(np.unique(y)) < 2:
+        return {"calibration_intercept": None, "calibration_slope": None}
+    fit = LogisticRegression(C=1e10, max_iter=1000).fit(log_odds, y)  # C=1e10: no penalty
+    return {"calibration_intercept": float(fit.intercept_[0]), "calibration_slope": float(fit.coef_[0][0])}
+
+
+def bootstrap_ci(y, risk, threshold, n_boot=N_BOOTSTRAP, seed=SEED):
+    """95% bootstrap intervals for ROC-AUC, Brier, sensitivity and specificity.
+
+    Patients are drawn with replacement; a draw without both classes gives NaN
+    for the metrics that need both and is left out of that metric's interval.
+    """
+    y = np.asarray(y)
+    risk = np.asarray(risk, dtype=float)
+    rng = np.random.default_rng(seed)
+    draws = {"roc_auc": [], "brier": [], "sensitivity": [], "specificity": []}
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(y), len(y))
+        y_b, p_b = y[idx], risk[idx]
+        labels = to_labels(p_b, threshold)
+        draws["roc_auc"].append(roc_auc(y_b, p_b))
+        draws["brier"].append(brier(y_b, p_b))
+        draws["sensitivity"].append(sensitivity(y_b, labels))
+        draws["specificity"].append(specificity(y_b, labels))
+    return {
+        name: [float(np.nanpercentile(values, 2.5)), float(np.nanpercentile(values, 97.5))]
+        for name, values in draws.items()
+    }
+
+
+def evaluate_centre(model, centre, threshold, n_boot=N_BOOTSTRAP):
+    """All metrics of one model in one centre."""
+    X, y = load_external(centre)
+    risk = predict_risk(model, X)
+    result = evaluate(y, risk, threshold)
+    result["n_disease"] = int(y.sum())
+    result["n_no_disease"] = int(len(y) - y.sum())
+    result.update(calibration_in_the_large(y, risk))
+    result.update(calibration_slope(y, risk))
+    result["ci_95"] = bootstrap_ci(y, risk, threshold, n_boot=n_boot)
+    return result
+
+
+def run(threshold=None):
+    """Score every saved model in every centre; a model that is not saved yet gets nulls."""
+    threshold = cleveland_threshold() if threshold is None else threshold
+    results = {}
+    for name in MODEL_PATHS:
+        model = load_model(name)
+        if model is None:
+            results[name] = draft_metrics()[name]
+            continue
+        results[name] = {centre: evaluate_centre(model, centre, threshold) for centre in CENTRES}
+    results["note"] = (
+        f"Threshold {threshold} from metrics.json. Models trained on Cleveland only, "
+        f"never on these centres. ci_95: {N_BOOTSTRAP} bootstrap draws, seed {SEED}. "
+        "A model shown with nulls was not saved yet."
+    )
+    return results
 
 
 def draft_metrics():
@@ -63,10 +169,9 @@ def main():
         print(f"saved draft {OUTPUT_PATH.relative_to(MODELS_DIR.parent)}")
         return
 
-    for centre in CENTRES:
-        print(centre, centre_summary(centre))
-    for name in MODEL_PATHS:
-        print(f"{name} model:", "found" if load_model(name) is not None else "not saved yet")
+    results = run()
+    save_metrics(results, OUTPUT_PATH)
+    print(json.dumps(json.loads(OUTPUT_PATH.read_text()), indent=2))
 
 
 if __name__ == "__main__":

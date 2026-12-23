@@ -21,7 +21,47 @@
 
 ## How to install and run
 
-<!-- Zeynep Selin — 22 Dec: Open in Colab badge + step-by-step (Colab and Streamlit) -->
+There are three ways to use the project. The live app needs nothing installed; the notebook runs in Google Colab; the last option runs everything on your own computer.
+
+### 1. Live app (no installation)
+
+Open **https://se309-heart-risk.streamlit.app/**, fill in the 13 fields of the patient form and press **Calculate risk**. The app shows the risk as a percentage, the risk band and the five values that raise or lower this patient's risk. The *About / Limits* page is in the sidebar. If the app has been idle, Streamlit may first show a "wake up" button; the app starts again in about a minute.
+
+### 2. Notebook in Google Colab
+
+1. Click the **Open in Colab** badge at the top of this page.
+2. Run the first cell (*Setup*). It clones this repository, installs the scikit-learn version the saved model needs and downloads the UCI data. It takes about a minute and does not need a runtime restart.
+3. Choose **Runtime → Run all**. Every section runs from start to end; figures are saved to `images/`.
+
+### 3. On your own computer
+
+You need Python 3.12 or 3.13 and Git.
+
+~~~bash
+git clone https://github.com/Damla-Demirbilek/SE309-Interactive-Clinical-Risk-Calculator.git
+cd SE309-Interactive-Clinical-Risk-Calculator
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+~~~
+
+**Run the app:**
+
+~~~bash
+streamlit run app/app.py
+~~~
+
+The app opens at http://localhost:8501. It uses the saved model in `models/`, so it does not need the data download.
+
+**Download the data** (needed for the notebook, for retraining and for some of the tests):
+
+~~~bash
+python data/download_data.py
+~~~
+
+**Notes**
+- Keep scikit-learn at the version in `requirements.txt` (1.6.1): `models/risk_model.joblib` only loads with the version it was saved with.
+- Start the app from the repository root, as above; `app/app.py` imports `src/` from there.
 
 ## Presentation video
 
@@ -29,9 +69,18 @@
 
 ## What the project does
 
-We build a calibrated, explainable model that estimates heart-disease risk from the public UCI Heart Disease (Cleveland) data and connect it to a Streamlit app. The user fills in a form; the app validates the inputs and shows the risk as a percentage, a risk band (low / medium / high) and the variables that raise or lower the risk. Every result carries an "educational use only" warning.
+**Question.** Given 13 routine clinical and test values of an adult with chest pain, how likely is it that coronary angiography will show heart disease (more than 50% narrowing in at least one major vessel)?
 
-<!-- Damla — 20 Dec: final version -->
+**What we built.**
+- A logistic-regression model trained on 227 of the 303 Cleveland Clinic patients in the public UCI Heart Disease data; the other 76 are kept for the test. Cleaning, filling missing values, scaling and encoding are all part of the model pipeline and are learned on the training set only.
+- A Streamlit app ([live version](https://se309-heart-risk.streamlit.app/)): the user fills in a form, the app checks that every value is possible, and shows the risk as a percentage, a risk band (low / medium / high) and a chart of the values that raise or lower this patient's risk. An *About / Limits* page explains what the model can and cannot do.
+- An evaluation that goes beyond accuracy: ROC-AUC, Brier score, sensitivity and specificity at the chosen threshold, calibration, and subgroup results with bootstrap confidence intervals.
+- **Extension (group of 4):** a usability test with five users (tasks and SUS questionnaire) and a model card.
+- **Extra analysis (4th member):** external validation. The model trained on Cleveland is tested, without retraining, on patients from Hungary, Switzerland and VA Long Beach to see how it behaves in other hospitals.
+
+**Where to read the results.** This README and the Colab notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) together are the project report. The notebook follows the course template: problem, data, setup, exploration, preparation, model, evaluation (with explanation, usability and external validation), limitations and conclusion.
+
+Every result carries an "educational use only" warning: the model was built on patients from the 1980s who had already been referred for angiography, and it has not been tested for real clinical use.
 
 ## Data
 
@@ -42,15 +91,32 @@ We build a calibrated, explainable model that estimates heart-disease risk from 
 
 > Only public data is used. No real patient records, and no identifiable health data is uploaded to online tools (AI chatbots included). Data files are not stored in this repository; `data/download_data.py` downloads them.
 
-<!-- Damla — 20 Dec: sizes, data note summary -->
+| Centre | Patients | Disease (`num > 0`) | Women | Main problems |
+|---|---|---|---|---|
+| Cleveland | 303 | 46% | 32% | 6 missing values (`ca` 4, `thal` 2) |
+| Hungary | 294 | 36% | 28% | `ca`, `thal`, `slope` missing for most patients |
+| Switzerland | 123 | 93% | 8% | cholesterol recorded as 0 for everyone; `ca` mostly missing |
+| VA Long Beach | 200 | 74% | 3% | `ca`, `thal` mostly missing; about a quarter without exercise-test values |
+
+- **Inputs:** 13 variables: age, sex, chest-pain type, resting blood pressure, cholesterol, fasting blood sugar, resting ECG, maximum heart rate, exercise-induced angina, ST depression (`oldpeak`), ST slope, number of vessels coloured by fluoroscopy (`ca`) and thallium scan result (`thal`). Units, ranges and allowed options are defined once in [`src/schema.py`](src/schema.py) and used by both the model and the app.
+- **Target:** `target = 1` if `num > 0` (any narrowing above 50% on the angiogram), otherwise 0.
+- **Split:** Cleveland only, stratified 75/25 (`random_state=42`): 227 training and 76 test patients, 46% with disease in both. The three other centres are never used for training.
+- **Cleaning:** `?` becomes missing; values that cannot be real (e.g. cholesterol 0, blood pressure 0) become missing; unusual but possible values are kept. Missing values are filled inside the model pipeline with values learned on the training set.
+- **Who is not in the data:** only adults referred for angiography in four hospitals in the 1980s (age 28–77, few women). The model says nothing reliable about people without symptoms, younger or older patients, or other populations.
+
+Full data note (who collected the data, why, the label, missingness mechanism, impossible values, leakage, consent): [`docs/data_note.md`](docs/data_note.md). Data decisions with dates: [`docs/decisions.md`](docs/decisions.md).
+
+To download the data:
+
+```bash
+python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other centres -> data/external/
+```
 
 ## Model settings and example output
 
 <!-- Caner — 20 Dec -->
 
 ## Running the tests
-
-<!-- Hamit — 22 Dec: final version -->
 
 From the repository root:
 
@@ -60,26 +126,61 @@ python data/download_data.py      # data is not committed
 python -m pytest -v
 ```
 
-GitHub Actions runs the same tests on every pull request to `main` (`.github/workflows/tests.yml`); a PR is merged only when the **tests** check is green.
+| Test file | What it checks |
+|---|---|
+| `tests/test_smoke.py` | the shared modules import and agree on the interface |
+| `tests/test_validation.py` | input checks: types, ranges, missing and impossible values |
+| `tests/test_data_prep.py` | cleaning, train/test split, no leakage, external centres |
+| `tests/test_eda.py` | exploration tables and figures |
+| `tests/test_plot_style.py` | shared figure style and colours |
+| `tests/test_model.py` | metrics, ZeroR, models, cross-validation, calibration, threshold, subgroups |
+| `tests/test_external_validation.py` | metrics on Hungary, Switzerland and VA |
+| `tests/test_explain.py` | contributions add up to the model's log-odds; global importance |
+| `tests/test_usability.py` | SUS score and task table |
+| `tests/test_risk.py` | the app's risk and band functions (`app/risk.py`) |
+| `tests/test_about_page.py` | the About / Limits page runs and shows every section |
+| `tests/test_end_to_end.py` | form values → validation → model → risk, band and explanation |
+
+**CI.** GitHub Actions ([`tests.yml`](.github/workflows/tests.yml)) runs on every pull request to `main`: it installs `requirements.txt` on Python 3.12 and 3.13 (3.13 is what Google Colab uses), downloads the data, runs pytest and, on 3.13, runs `notebooks/project.ipynb` from start to end. `main` is protected: a PR is merged only after one approval and with both checks green.
+
+**Colab.** The *Open in Colab* badge at the top opens the notebook; run the first cell, then *Runtime → Run all*.
 
 ## Folder structure
 
 ```
-├── README.md
-├── CONTRIBUTIONS.md # who did what, per member
-├── requirements.txt
-├── data/            # download_data.py (data files are not committed)
-├── src/             # schema, data preparation, training, evaluation, explanation
-├── models/          # saved model and metrics
-├── app/             # Streamlit app and input validation
-├── tests/           # pytest tests
-├── notebooks/       # project.ipynb (Colab)
-├── docs/            # decision log, model card, usability test, report sections
-├── images/          # figures used in the report and README
-└── reports/         # final_report.pdf
+├── README.md                  # project overview (part of the report)
+├── CONTRIBUTIONS.md           # who did what, and how each part works
+├── requirements.txt           # pinned versions (scikit-learn must match the saved model)
+├── pytest.ini, conftest.py    # test settings
+├── .github/workflows/tests.yml  # runs the tests and the notebook on every pull request
+├── notebooks/
+│   └── project.ipynb          # Colab notebook (part of the report)
+├── data/
+│   └── download_data.py       # downloads the four UCI files (data is not committed)
+├── src/
+│   ├── schema.py              # the 13 inputs: labels, units, ranges, options
+│   ├── data_prep.py           # loading, cleaning, target, train/test split, external centres
+│   ├── eda.py                 # exploration tables and figures
+│   ├── train.py               # model pipelines, training, threshold and risk bands
+│   ├── evaluate.py            # metrics and calibration
+│   ├── explain.py             # per-patient contributions
+│   ├── external_validation.py # tests the saved models on Hungary, Switzerland and VA
+│   ├── usability.py           # SUS scores and task results
+│   └── plot_style.py          # shared figure style
+├── models/                    # saved models (.joblib) and results (.json)
+├── app/
+│   ├── app.py                 # Streamlit form and result page
+│   ├── validation.py          # input checks
+│   ├── risk.py                # risk, risk band and explanation for one patient
+│   └── pages/about_limits.py  # About / Limits page
+├── tests/                     # pytest tests (one file per module)
+├── docs/
+│   ├── data_note.md           # data note
+│   ├── decisions.md           # decision log with dates
+│   ├── interfaces.md          # agreed inputs and outputs between parts
+│   └── usability/             # usability protocol, scenarios, SUS form, results
+└── images/                    # figures saved by the code
 ```
-
-<!-- Damla — 20 Dec: final version -->
 
 ## Who did what
 
@@ -104,4 +205,4 @@ Every member commits their own work from their own GitHub account. Details per m
 
 ## Report
 
-- Final report: [`reports/final_report.pdf`](reports/final_report.pdf) <!-- added 24 Dec -->
+There is no separate report file: this README and the notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) are the report (course announcement, 19 Dec).
