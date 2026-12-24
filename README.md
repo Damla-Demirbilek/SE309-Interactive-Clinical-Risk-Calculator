@@ -114,7 +114,46 @@ python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other ce
 
 ## Model settings and example output
 
-<!-- Caner — 20 Dec -->
+**Settings** (reasons and dates in [`docs/decisions.md`](docs/decisions.md), code in [`src/train.py`](src/train.py)):
+
+| Setting | Value |
+|---|---|
+| Model | Logistic regression, `C = 0.3`, chosen with 5-fold stratified cross-validation on the 227 training patients (lowest Brier score) |
+| Preprocessing (inside the model pipeline) | Numeric: median imputation, standard scaling · Categorical: most-frequent imputation, one-hot encoding |
+| Compared with | ZeroR baseline, random forest, gradient boosting |
+| Calibration | None added: Platt scaling did not lower the cross-validated Brier score |
+| Threshold | 0.25: a missed patient counts as 3 times as harmful as an unnecessary further test (our judgement) |
+| Risk bands | Low < 25% ≤ medium < 75% ≤ high |
+| Reduced model | Same model without `ca`, `thal` and `slope`, for the external validation |
+| Random seed | 42 |
+
+**Results** in Cleveland, at the 0.25 threshold:
+
+| | ROC-AUC | Brier | Sensitivity | Specificity |
+|---|---|---|---|---|
+| Risk model, test set (76 patients) | 0.95 | 0.093 | 0.94 | 0.63 |
+| Risk model, cross-validation (227 patients) | 0.90 | 0.124 | 0.91 | 0.64 |
+| Reduced model, test set | 0.93 | 0.115 | 0.97 | 0.61 |
+| ZeroR baseline, test set | 0.50 | 0.248 | 0.00 | 1.00 |
+
+The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5.
+
+![Calibration curve: predicted risk against the observed share with heart disease](images/calibration_curve.png)
+
+**Example output** for a fictional patient (card B of the usability test: man, 63, asymptomatic, blood pressure 150 mm Hg, cholesterol 268 mg/dl, maximum heart rate 118 bpm, chest pain during exercise, ST depression 2.6 mm, 2 vessels coloured, reversible thallium defect):
+
+```
+Risk of heart disease: 99%   Risk band: high
+Raises the risk most:  chest pain type (+0.88), thallium test (+0.65), maximum heart rate (+0.51), sex (+0.50), vessels (+0.44)
+```
+
+The numbers in brackets are contributions to the log-odds (notebook section 7.3).
+
+To train the model again and rewrite the files in `models/`:
+
+```bash
+python -m src.train --compare --subgroups --save   # about one minute
+```
 
 ## Running the tests
 
