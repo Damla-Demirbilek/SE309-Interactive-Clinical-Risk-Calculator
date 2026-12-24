@@ -217,6 +217,7 @@ python -m pytest -v
 │   ├── data_note.md           # data note
 │   ├── decisions.md           # decision log with dates
 │   ├── interfaces.md          # agreed inputs and outputs between parts
+│   ├── model_card.md          # model card: intended use, results, limits
 │   └── usability/             # usability protocol, scenarios, SUS form, results
 └── images/                    # figures saved by the code
 ```
