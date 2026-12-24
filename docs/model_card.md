@@ -78,6 +78,8 @@ The model used in the app underestimates the risk in all three hospitals. `ca` a
 
 At the threshold of 0.25 the full model finds 78–84% of the patients with disease in the other hospitals (94% on the Cleveland test set). The reduced model finds more of them (91–97%), but flags many more patients without disease by mistake: in VA only 16% of them are cleared. In Hungary the reduced model's risks are slightly too high (40% vs 36%). The Swiss specificity rests on 8 patients and says almost nothing.
 
+**What drives the model:** `ca`, chest pain type (`cp`) and `thal` are the three most important variables in both methods we used (mean contribution and permutation importance, Spearman 0.87; notebook section 7.3). `ca` and `thal` are also the ones most often missing in the other hospitals.
+
 ## 8. Limits
 
 - **Old, small and selected data.** 303 patients from one hospital in the 1980s, all already referred for angiography. In the general population the real risk is much lower than what the model shows.
