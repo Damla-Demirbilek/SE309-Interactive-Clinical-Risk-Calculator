@@ -620,3 +620,32 @@ def test_zero_r_always_answers_with_the_most_common_class():
 def test_committed_zero_r_never_predicts_disease():
     zero_r = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())["zero_r"]
     assert (zero_r["sensitivity"], zero_r["specificity"], zero_r["ppv"]) == (0.0, 1.0, None)
+
+
+# ----------------------------------------------------------- report figures
+
+
+@pytest.fixture
+def agg_plots():
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    yield plt
+    plt.close("all")
+
+
+def test_plot_roc_marks_the_threshold(agg_plots):
+    y, p = [0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8]
+    ax = ev.plot_roc({"model": (y, p, "#0072B2")}, threshold=0.25)
+    dot = ax.lines[-1]
+    assert (dot.get_xdata()[0], dot.get_ydata()[0]) == (0.5, 1.0)  # 1 of 2 healthy flagged, both ill found
+    assert "0.75" in ax.get_legend().get_texts()[-1].get_text()
+
+
+def test_plot_subgroups_draws_every_group(agg_plots):
+    results = json.loads(SUBGROUP_PATH.read_text())
+    fig = ev.plot_subgroups(results, names={"women": "Women"})
+    labels = [t.get_text() for t in fig.axes[0].get_yticklabels()]
+    assert len(fig.axes) == 3 and len(labels) == len(results)
+    assert any(label.startswith("Women (n=71") for label in labels)

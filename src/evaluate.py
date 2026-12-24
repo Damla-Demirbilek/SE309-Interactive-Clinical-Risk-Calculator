@@ -315,3 +315,57 @@ def bootstrap_metrics(y_true, y_prob, threshold=DEFAULT_THRESHOLD, n_boot=2000, 
         low, high = (np.quantile(values, [alpha, 1 - alpha]) if values.size else (math.nan, math.nan))
         result[key] = {"value": point[key], "low": float(low), "high": float(high)}
     return result
+
+
+# ------------------------------------------------------------ report figures
+
+
+def plot_roc(curves, threshold=None, ax=None):
+    """ROC curves: one line per {label: (y_true, y_prob, colour)}, diagonal = guessing.
+
+    With a threshold, a dot marks the sensitivity / specificity at that point.
+    """
+    import matplotlib.pyplot as plt
+    from sklearn.metrics import roc_curve
+
+    from src.plot_style import COLORS
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(4.8, 4.8))
+    ax.plot([0, 1], [0, 1], linestyle="--", color=COLORS["baseline"], linewidth=1, label="ZeroR / guessing (0.50)")
+    for label, (y, p, colour) in curves.items():
+        fpr, tpr, _ = roc_curve(_labels(y), p)
+        ax.plot(fpr, tpr, color=colour, label=f"{label} ({roc_auc(y, p):.2f})")
+        if threshold is not None:
+            pred = to_labels(p, threshold)
+            ax.plot(1 - specificity(y, pred), sensitivity(y, pred), marker="o", color=colour)
+    ax.set_xlim(-0.01, 1)
+    ax.set_ylim(0, 1.01)
+    ax.set_xlabel("1 - specificity (false alarms)")
+    ax.set_ylabel("Sensitivity (patients found)")
+    ax.legend(loc="lower right")
+    return ax
+
+
+def plot_subgroups(results, metrics=("roc_auc", "sensitivity", "specificity"), names=None):
+    """One panel per metric: value and 95% CI of every group (output of train.subgroup_metrics)."""
+    import matplotlib.pyplot as plt
+
+    from src.plot_style import COLORS
+
+    names = names or {}
+    titles = {"roc_auc": "ROC-AUC", "sensitivity": "Sensitivity", "specificity": "Specificity", "brier": "Brier score"}
+    groups = list(results)[::-1]  # first group at the top
+    fig, axes = plt.subplots(1, len(metrics), figsize=(3.2 * len(metrics) + 1, 0.45 * len(groups) + 1.4), sharey=True)
+    for ax, metric in zip(np.atleast_1d(axes), metrics):
+        for row, group in enumerate(groups):
+            r = results[group][metric]
+            ax.plot([r["low"], r["high"]], [row, row], color=COLORS["model"])
+            ax.plot(r["value"], row, marker="o", color=COLORS["model"])
+        ax.axvline(results["all"][metric]["value"], color=COLORS["reference"], linestyle="--", linewidth=1)
+        ax.set_xlim(0, 1)
+        ax.set_title(titles.get(metric, metric))
+    np.atleast_1d(axes)[0].set_yticks(
+        range(len(groups)), [f"{names.get(g, g)} (n={results[g]['n']}, {results[g]['n_disease']} ill)" for g in groups])
+    fig.tight_layout()
+    return fig

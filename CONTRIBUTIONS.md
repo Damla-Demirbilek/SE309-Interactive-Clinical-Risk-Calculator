@@ -8,12 +8,32 @@ Each member keeps their own section up to date from their own account (add a lin
 
 ## Damla Demirbilek — @Damla-Demirbilek (220201044)
 
-**Responsible for:** repository setup, data download, data schema, data preparation, data note and EDA, external validation (agreed extra feature for the 4th member), final submission on GitHub and STIX.
+**Responsible for:** repository setup, data download, data schema, data preparation, data note and EDA, external validation (agreed extra feature for the 4th member), final submission on GitHub.
 
-**Main files / parts:** `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/external_validation.py`, `tests/test_data_prep.py`, `models/external_metrics.json`; notebook title, §1–§5 and the external validation part of §7; README title, members, overview, data and folder structure; report: introduction, data note, external validation results.
+**Main files / parts:** `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, `tests/test_data_prep.py`, `tests/test_eda.py`, `tests/test_external_validation.py`, `models/external_metrics.json`, `docs/data_note.md`, `docs/interfaces.md`, `docs/decisions.md`; notebook title, §1–§5 and §7.5 (external validation); README title, members, overview, data, folder structure and report note.
 
 **Done so far:**
 - 2026-12-02 — repository structure, `.gitignore`, README v1, decision log, this file
+- 2026-12-03 — interface agreement between the parts (`docs/interfaces.md`)
+- 2026-12-03 — `data/download_data.py`: downloads the four UCI centres (Cleveland 303, Hungary 294, Switzerland 123, VA 200 rows)
+- 2026-12-07 — final variable schema `src/schema.py` (form range and possible range for every input)
+- 2026-12-07 — first `load_clean()` for the first model, and the data note draft
+- 2026-12-13 — `src/data_prep.py`: impossible values become missing, target, stratified split, external centres; 21 tests
+- 2026-12-13 — exploratory data analysis (`src/eda.py`, notebook §4) and its tests
+- 2026-12-13 — final data note (`docs/data_note.md`) and the decision to keep the two repeated rows
+- 2026-12-15 — external validation module (`src/external_validation.py`): calibration-in-the-large, calibration slope, bootstrap 95% CIs; tests
+- 2026-12-21 — external validation results for the full and the reduced model at threshold 0.25 (`models/external_metrics.json`)
+- 2026-12-21 — README overview, data and folder structure
+
+**How my part works:**
+- **Download:** `python data/download_data.py` saves the four "processed" UCI files as CSV with the 14 column names. Cleveland goes to `data/heart_cleveland.csv`, the other centres to `data/external/`. The data is not committed.
+- **Schema:** `src/schema.py` is the single place where the 13 inputs are defined: label, unit, form range (what the app accepts) and possible range (what can be a real measurement), or the allowed options. The model, the app and the validation all read it, so they cannot disagree.
+- **Cleaning without statistics:** `clean_values()` only applies fixed rules: `?` and values outside the possible range (e.g. cholesterol 0) become missing, unknown category codes become missing. Nothing is learned from the data here, so there is no leakage.
+- **Split first:** `load_clean()` makes the target (`num > 0`) and does one stratified 75/25 split of Cleveland (`random_state=42`): 227 training and 76 test patients, 46% with disease in both. Filling missing values, scaling and encoding happen later inside Caner's model pipeline, learned on the training set only.
+- **External centres:** `load_external("hungary" | "switzerland" | "va")` cleans the other centres with the same rules and returns them whole; they are never used for training.
+- **External validation:** `python -m src.external_validation` loads the saved full and reduced models, scores the three centres at the Cleveland threshold from `metrics.json` (0.25), and saves ROC-AUC, Brier, sensitivity, specificity, mean predicted vs observed risk, calibration slope and 1000-draw bootstrap 95% CIs to `models/external_metrics.json`. The models are never retrained.
+- **Main result:** both models rank patients reasonably in other hospitals (ROC-AUC 0.70–0.89). The full model gives too low risks in all three, because `ca` and `thal` are usually missing there; the reduced model is much closer to the observed rates (slightly too high in Hungary, still too low in Switzerland and VA). Any use elsewhere would need local recalibration.
+- **Tests:** `tests/test_data_prep.py`, `tests/test_eda.py` and `tests/test_external_validation.py` check the rules with small made-up tables, and check the real row counts and cleaning results when the data has been downloaded (CI downloads it).
 
 ## Caner Tüysüz — @Canertsz (230201081)
 
@@ -30,6 +50,7 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-15 — reduced model without `ca`, `thal`, `slope` (`models/risk_model_reduced.joblib`) for the external validation, and its tests
 - 2026-12-15 — calibration check (`models/calibration.json`), threshold 0.25 and risk bands, calibration and risk-band tools in `src/evaluate.py`, and their tests
 - 2026-12-15 — subgroup metrics (women / men, age < 55 / ≥ 55) with bootstrap 95% CIs (`models/subgroup_metrics.json`) and their tests
+- 2026-12-21 — notebook §6 (model) and §7.1–7.2 (results, calibration, subgroups), README model settings and example output, ROC / calibration / subgroup figures; fixed the ZeroR numbers after the threshold change
 
 ## Zeynep Selin Buyruk — @ZeynepSelinBuyruk (230201030)
 
