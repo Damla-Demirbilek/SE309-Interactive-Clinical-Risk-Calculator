@@ -649,3 +649,4 @@ def test_plot_subgroups_draws_every_group(agg_plots):
     labels = [t.get_text() for t in fig.axes[0].get_yticklabels()]
     assert len(fig.axes) == 3 and len(labels) == len(results)
     assert any(label.startswith("Women (n=71") for label in labels)
+    assert "95% interval" in fig.get_supxlabel()  # readable without the text
