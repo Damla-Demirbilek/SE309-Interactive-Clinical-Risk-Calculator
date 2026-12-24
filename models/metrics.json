@@ -11,15 +11,15 @@
   "accuracy": 0.7763157894736842,
   "n_test": 76,
   "zero_r": {
-    "threshold": 0.25,
+    "threshold": 0.5,
     "roc_auc": 0.5,
     "pr_auc": 0.4605263157894737,
     "brier": 0.24844747617846266,
-    "sensitivity": 1.0,
-    "specificity": 0.0,
-    "ppv": 0.4605263157894737,
-    "npv": null,
-    "accuracy": 0.4605263157894737,
+    "sensitivity": 0.0,
+    "specificity": 1.0,
+    "ppv": null,
+    "npv": 0.5394736842105263,
+    "accuracy": 0.5394736842105263,
     "n_test": 76
   },
   "reduced": {

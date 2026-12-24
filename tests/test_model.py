@@ -607,3 +607,16 @@ def test_committed_subgroup_metrics():
         for key in ev.SUBGROUP_KEYS:
             metric = group[key]
             assert metric["low"] <= metric["value"] <= metric["high"], key
+
+
+def test_zero_r_always_answers_with_the_most_common_class():
+    """46% with disease (as in Cleveland): above the 0.25 threshold, but still the smaller class."""
+    X = pd.DataFrame({"age": range(100)})
+    y = pd.Series([1] * 46 + [0] * 54, name="target")
+    metrics = run_zero_r(X, X, y, y)
+    assert (metrics["sensitivity"], metrics["specificity"]) == (0.0, 1.0)
+
+
+def test_committed_zero_r_never_predicts_disease():
+    zero_r = json.loads((REPO_ROOT / "models" / "metrics.json").read_text())["zero_r"]
+    assert (zero_r["sensitivity"], zero_r["specificity"], zero_r["ppv"]) == (0.0, 1.0, None)
