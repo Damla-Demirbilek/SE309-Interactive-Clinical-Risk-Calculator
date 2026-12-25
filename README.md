@@ -5,7 +5,7 @@
 
 **Course:** SE309 AI and Data Science for Innovation in Health Science · Fall 2026–27
 **Topic code:** SE309-25   ·   **Working as:** Group (4 members)  
-**Extension (groups of 3+):** usability test with five users · model card  
+**Extension (groups of 3+):** usability test protocol for five users (sessions with participants not run) · model card  
 **Agreed extra feature(s):** external validation on three other centres (Hungary, Switzerland, VA Long Beach) — extra analysis for the 4th member
 
 > ⚠️ **Educational project only.** This calculator is not a diagnostic or treatment tool and must not be used for medical decisions.
@@ -75,7 +75,7 @@ python data/download_data.py
 - A logistic-regression model trained on 227 of the 303 Cleveland Clinic patients in the public UCI Heart Disease data; the other 76 are kept for the test. Cleaning, filling missing values, scaling and encoding are all part of the model pipeline and are learned on the training set only.
 - A Streamlit app ([live version](https://se309-heart-risk.streamlit.app/)): the user fills in a form, the app checks that every value is possible, and shows the risk as a percentage, a risk band (low / medium / high) and a chart of the values that raise or lower this patient's risk. An *About / Limits* page explains what the model can and cannot do.
 - An evaluation that goes beyond accuracy: ROC-AUC, Brier score, sensitivity and specificity at the chosen threshold, calibration, and subgroup results with bootstrap confidence intervals.
-- **Extension (group of 4):** a usability test with five users (tasks and SUS questionnaire) and a model card.
+- **Extension (group of 4):** a usability test protocol for five users (three fictional patients, six tasks, SUS questionnaire) and a model card. The sessions with participants were not run; the tasks were walked through once on the deployed app instead (notebook section 7.4, `docs/usability/findings.md`).
 - **Extra analysis (4th member):** external validation. The model trained on Cleveland is tested, without retraining, on patients from Hungary, Switzerland and VA Long Beach to see how it behaves in other hospitals.
 
 **Where to read the results.** This README and the Colab notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) together are the project report. The notebook follows the course template: problem, data, setup, exploration, preparation, model, evaluation (with explanation, usability and external validation), limitations and conclusion.
