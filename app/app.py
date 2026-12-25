@@ -31,6 +31,10 @@ DISCLAIMER = (
     "This tool is for educational purposes only. "
     "It is not a diagnostic or treatment tool and must not be used for medical decisions."
 )
+STALE_RESULT = (
+    "You changed the form after the last result. "
+    "Press **Calculate risk** to see the result for the new values."
+)
 
 
 @st.cache_resource
@@ -84,10 +88,11 @@ def numeric_field(name, info):
     is_int = isinstance(info["min"], int) and isinstance(info["max"], int)
     step = 1 if is_int else 0.1
 
+    # no min_value / max_value: the browser would refuse a value outside them and
+    # send an empty field, so "2400" would be reported as missing. validate()
+    # checks the range instead and explains what is wrong (usability finding F1).
     return st.number_input(
         label,
-        min_value=info["min"],
-        max_value=info["max"],
         value=None,
         step=step,
         help=help_text(info),
@@ -111,26 +116,22 @@ def categorical_field(name, info):
 def patient_form():
     """Build the form from src/schema.py.
 
-    Returns the values as a dict with the keys in FEATURE_NAMES,
-    or None if the form was not submitted.
+    Returns the current values as a dict with the keys in FEATURE_NAMES.
+    The fields are not in an st.form, so the app reruns after every change
+    and can see when the form no longer matches the result (usability finding F2).
     """
-    with st.form("patient_form"):
-        st.subheader("Patient information")
-        left, right = st.columns(2)
-        patient = {}
+    st.subheader("Patient information")
+    left, right = st.columns(2)
+    patient = {}
 
-        for i, (name, info) in enumerate(FEATURES.items()):
-            column = left if i % 2 == 0 else right
-            with column:
-                if info["type"] == "numeric":
-                    patient[name] = numeric_field(name, info)
-                else:
-                    patient[name] = categorical_field(name, info)
+    for i, (name, info) in enumerate(FEATURES.items()):
+        column = left if i % 2 == 0 else right
+        with column:
+            if info["type"] == "numeric":
+                patient[name] = numeric_field(name, info)
+            else:
+                patient[name] = categorical_field(name, info)
 
-        submitted = st.form_submit_button("Calculate risk", type="primary")
-
-    if not submitted:
-        return None
     return patient
 
 
@@ -205,7 +206,16 @@ def main():
     show_sidebar()
 
     patient = patient_form()
-    if patient is None:
+    if st.button("Calculate risk", type="primary"):
+        # remember which values the result was calculated for
+        st.session_state["calculated_for"] = dict(patient)
+
+    calculated_for = st.session_state.get("calculated_for")
+    if calculated_for is None:
+        return
+    if calculated_for != patient:
+        # an old result next to new values would be read wrongly, so hide it
+        st.info(STALE_RESULT)
         return
 
     is_valid, errors = validate(patient)
