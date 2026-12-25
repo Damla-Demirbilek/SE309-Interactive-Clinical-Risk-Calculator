@@ -178,6 +178,7 @@ python -m pytest -v
 | `tests/test_usability.py` | SUS score and task table |
 | `tests/test_risk.py` | the app's risk and band functions (`app/risk.py`) |
 | `tests/test_about_page.py` | the About / Limits page runs and shows every section |
+| `tests/test_app.py` | the app page: result for a fictional patient, the message for an impossible value, the old result hidden after a change |
 | `tests/test_end_to_end.py` | form values → validation → model → risk, band and explanation |
 
 **CI.** GitHub Actions ([`tests.yml`](.github/workflows/tests.yml)) runs on every pull request to `main`: it installs `requirements.txt` on Python 3.12 and 3.13 (3.13 is what Google Colab uses), downloads the data, runs pytest and, on 3.13, runs `notebooks/project.ipynb` from start to end. `main` is protected: a PR is merged only after one approval and with both checks green.

@@ -67,7 +67,7 @@ Each member keeps their own section up to date from their own account (add a lin
 
 **Responsible for:** Streamlit app, input validation, intended use and limits, deployment, improvements from the usability test.
 
-**Main files / parts:** `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, `tests/test_validation.py`, `tests/test_risk.py`, `tests/test_about_page.py`, the live app on Streamlit Community Cloud; notebook §8 and conclusion; README "How to install and run"; report: abstract, app and validation method, limitations, conclusion.
+**Main files / parts:** `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, `tests/test_validation.py`, `tests/test_risk.py`, `tests/test_about_page.py`, `tests/test_app.py`, the live app on Streamlit Community Cloud; notebook §8 and conclusion; README "How to install and run"; report: abstract, app and validation method, limitations, conclusion.
 
 **Done so far:**
 - 2026-12-02 — Streamlit app skeleton (`app/app.py`)
@@ -82,9 +82,12 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-17 — app deployed on Streamlit Community Cloud: https://se309-heart-risk.streamlit.app/ (from a fork of this repository, because Community Cloud only lets repository admins deploy; the fork is synced after app changes on `main`)
 - 2026-12-17 — reviews of Hamit's PRs (#81, #82)
 - 2026-12-22 — contribution chart under the result ("What drives this estimate"), `top_reasons()` and `reasons_in_words()` in `app/risk.py`, 2 tests
+- 2026-12-22 — README "How to install and run"; reviews of Hamit's PRs (#90, #91)
+- 2026-12-25 — notebook §8 Limitations and possible harms and the conclusion; cross-read of Hamit's parts (#102)
+- 2026-12-25 — two improvements from the usability walkthrough (#69): an old result is hidden once a value changes, and a value outside the form range gets the message from `validate()`; `tests/test_app.py`
 
 **How my part works:**
-- **Form (`app/app.py`).** The 13 fields are built in a loop from `src/schema.py`: numeric fields get the unit, the form range and a step (0.1 for ST depression), categorical fields show the option names but return the codes the model expects. Every field starts empty, so nothing is filled in by accident. The "not a diagnostic tool" warning is shown above the form and again under the result.
+- **Form (`app/app.py`).** The 13 fields are built in a loop from `src/schema.py`: numeric fields get the unit and a step (0.1 for ST depression), with the allowed range in the help text, categorical fields show the option names but return the codes the model expects. Every field starts empty, so nothing is filled in by accident. The "not a diagnostic tool" warning is shown above the form and again under the result. Two changes came from the usability walkthrough (`docs/usability/findings.md`): the number fields have no `min_value` / `max_value`, because the browser would drop a value outside them and "2400" would be reported as missing, so `validate()` checks the range and explains it (F1); and the fields are no longer in an `st.form`, so the app sees every change and hides the old result until *Calculate risk* is pressed again (F2).
 - **Validation (`app/validation.py`).** `validate(patient)` returns `(is_valid, errors)`. For each field, in form order, it checks: missing (None / NaN) → "is required"; not a number; outside `possible_min` / `possible_max` → "not a possible value, check for a typing error" (e.g. cholesterol 2400); outside the form range → "must be between … and …"; unknown option. One clear message per field; the rules come from `schema.py`, so the form, validation and `data_prep.py` cannot disagree. 42 tests in `tests/test_validation.py`.
 - **Risk (`app/risk.py`, no Streamlit inside so it can be tested).** The form values become a one-row DataFrame in `FEATURE_NAMES` order and go to the saved pipeline (`models/risk_model.joblib`); `predict_proba(...)[0, 1]` is the risk. `risk_band()` reads the cut-offs from `metrics.json` (low < 25% ≤ medium < 75% ≤ high), so when Caner changed the bands the app followed without a code change. The model is loaded once (`st.cache_resource`).
 - **Explanation in the app.** `top_reasons()` takes the 5 largest contributions from Hamit's `explain()`; the app draws them with `plot_contributions()` (red raises, blue lowers, the patient's value next to each label) and lists what raises and what lowers the risk in words, with a note that this is how the model uses the values, not what causes heart disease.
