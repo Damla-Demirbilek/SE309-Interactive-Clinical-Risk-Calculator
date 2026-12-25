@@ -367,5 +367,6 @@ def plot_subgroups(results, metrics=("roc_auc", "sensitivity", "specificity"), n
         ax.set_title(titles.get(metric, metric))
     np.atleast_1d(axes)[0].set_yticks(
         range(len(groups)), [f"{names.get(g, g)} (n={results[g]['n']}, {results[g]['n_disease']} ill)" for g in groups])
+    fig.supxlabel("Dot: value · line: 95% interval · dashed: all patients", fontsize=9)
     fig.tight_layout()
     return fig

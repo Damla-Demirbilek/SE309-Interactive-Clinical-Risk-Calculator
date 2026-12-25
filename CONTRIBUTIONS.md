@@ -39,7 +39,7 @@ Each member keeps their own section up to date from their own account (add a lin
 
 **Responsible for:** ZeroR baseline, models, evaluation, calibration, subgroup results, model card.
 
-**Main files / parts:** `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `models/risk_model.joblib`, `models/metrics.json`, `docs/model_card.md`; notebook §6 and §7 (results); report: modelling method and results.
+**Main files / parts:** `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `models/risk_model.joblib`, `models/risk_model_reduced.joblib`, `models/metrics.json`, `docs/model_card.md`; notebook §6, §7.1–7.2 and §9–10; README model settings, results and example output.
 
 **Done so far:**
 - 2026-12-03 — ZeroR baseline (`src/train.py`), clinical metrics (`src/evaluate.py`) and their tests (`tests/test_model.py`); baseline and metric decisions in the decision log
@@ -51,6 +51,17 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-15 — calibration check (`models/calibration.json`), threshold 0.25 and risk bands, calibration and risk-band tools in `src/evaluate.py`, and their tests
 - 2026-12-15 — subgroup metrics (women / men, age < 55 / ≥ 55) with bootstrap 95% CIs (`models/subgroup_metrics.json`) and their tests
 - 2026-12-21 — notebook §6 (model) and §7.1–7.2 (results, calibration, subgroups), README model settings and example output, ROC / calibration / subgroup figures; fixed the ZeroR numbers after the threshold change
+- 2026-12-23 — final model card with the external validation results (`docs/model_card.md`), notebook §9 (contributions) and §10 (libraries and AI tools)
+
+**How my part works:**
+- **Pipeline (`src/train.py`).** The risk model is a logistic regression in one scikit-learn pipeline: missing numeric values get the training median and are standardised, missing categories get the most frequent value and are one-hot encoded. Everything is learned together on the 227 training patients, so nothing leaks from the test set, and the app can send raw values to the saved file.
+- **Baseline.** ZeroR always answers "no disease". It is right for 54% of the test patients but finds nobody who is ill, which is why we do not judge the model by accuracy.
+- **Choosing the model.** 5-fold cross-validation on the training set compares logistic regression, random forest and gradient boosting by Brier score, because the app shows a percentage. The three are practically equal (0.124, 0.129, 0.132), so we keep the one that can be explained exactly.
+- **Calibration.** We compare the predicted risk with the observed share of patients with disease. In cross-validation they match (46.2% vs 45.8%, slope 1.09), and Platt scaling did not lower the Brier score, so no extra step is added.
+- **Threshold and bands.** We count a missed patient as 3 times as harmful as a false alarm, which gives 1 / (1 + 3) = 0.25. The bands use the same rule: low < 25% ≤ medium < 75% ≤ high. The 3 is our judgement, not a medical standard.
+- **Subgroups.** Each training patient is scored by a model that did not see them, then the metrics are computed per group with bootstrap 95% intervals. The model finds 75% of the women with disease but 94% of the men; with only 16 such women the gap is uncertain, so we report it as a warning.
+- **Reduced model.** The same model without `ca`, `thal` and `slope`, which are mostly missing in the other hospitals. Damla uses it in the external validation.
+- **Tests and retraining.** `tests/test_model.py` checks the metrics by hand-made examples and that the saved models give valid risks. `python -m src.train --compare --subgroups --save` trains again and rewrites the files in `models/`.
 
 ## Zeynep Selin Buyruk — @ZeynepSelinBuyruk (230201030)
 

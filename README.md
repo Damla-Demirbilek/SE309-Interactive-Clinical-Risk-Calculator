@@ -5,7 +5,7 @@
 
 **Course:** SE309 AI and Data Science for Innovation in Health Science · Fall 2026–27
 **Topic code:** SE309-25   ·   **Working as:** Group (4 members)  
-**Extension (groups of 3+):** usability test protocol for five users (sessions not run; task walkthrough instead) · model card  
+**Extension (groups of 3+):** usability test protocol for five users (sessions with participants not run) · model card  
 **Agreed extra feature(s):** external validation on three other centres (Hungary, Switzerland, VA Long Beach) — extra analysis for the 4th member
 
 > ⚠️ **Educational project only.** This calculator is not a diagnostic or treatment tool and must not be used for medical decisions.
@@ -75,7 +75,7 @@ python data/download_data.py
 - A logistic-regression model trained on 227 of the 303 Cleveland Clinic patients in the public UCI Heart Disease data; the other 76 are kept for the test. Cleaning, filling missing values, scaling and encoding are all part of the model pipeline and are learned on the training set only.
 - A Streamlit app ([live version](https://se309-heart-risk.streamlit.app/)): the user fills in a form, the app checks that every value is possible, and shows the risk as a percentage, a risk band (low / medium / high) and a chart of the values that raise or lower this patient's risk. An *About / Limits* page explains what the model can and cannot do.
 - An evaluation that goes beyond accuracy: ROC-AUC, Brier score, sensitivity and specificity at the chosen threshold, calibration, and subgroup results with bootstrap confidence intervals.
-- **Extension (group of 4):** a usability test protocol for five users (tasks and SUS questionnaire) and a model card. The sessions with participants were not run; the six tasks were walked through on the deployed app instead (`docs/usability/findings.md`).
+- **Extension (group of 4):** a usability test protocol for five users (three fictional patients, six tasks, SUS questionnaire) and a model card. The sessions with participants were not run; the tasks were walked through once on the deployed app instead (notebook section 7.4, `docs/usability/findings.md`).
 - **Extra analysis (4th member):** external validation. The model trained on Cleveland is tested, without retraining, on patients from Hungary, Switzerland and VA Long Beach to see how it behaves in other hospitals.
 
 **Where to read the results.** This README and the Colab notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) together are the project report. The notebook follows the course template: problem, data, setup, exploration, preparation, model, evaluation (with explanation, usability and external validation), limitations and conclusion.
@@ -136,7 +136,7 @@ python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other ce
 | Reduced model, test set | 0.93 | 0.115 | 0.97 | 0.61 |
 | ZeroR baseline, test set | 0.50 | 0.248 | 0.00 | 1.00 |
 
-The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5.
+The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5. The [model card](docs/model_card.md) sums up what the model is for, its results and its limits.
 
 ![Calibration curve: predicted risk against the observed share with heart disease](images/calibration_curve.png)
 
@@ -217,6 +217,7 @@ python -m pytest -v
 │   ├── data_note.md           # data note
 │   ├── decisions.md           # decision log with dates
 │   ├── interfaces.md          # agreed inputs and outputs between parts
+│   ├── model_card.md          # model card: intended use, results, limits
 │   └── usability/             # usability protocol, scenarios, SUS form, results
 └── images/                    # figures saved by the code
 ```
@@ -227,8 +228,8 @@ python -m pytest -v
 
 | Member | Main responsibilities | Main files / parts |
 |---|---|---|
-| @Damla-Demirbilek | Repository setup, data, data preparation, external validation (extra analysis) | |
-| @Canertsz | Baseline, models, evaluation, calibration, model card | |
+| @Damla-Demirbilek | Repository setup, data, data preparation, exploration, external validation (extra analysis) | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, `tests/test_data_prep.py`, `tests/test_eda.py`, `tests/test_external_validation.py`, `models/external_metrics.json`, `docs/data_note.md`, `docs/interfaces.md`, `docs/decisions.md`; notebook §1–§5, §7.5, §11; README overview, data, folder structure |
+| @Canertsz | Baseline, models, evaluation, calibration, subgroup results, model card | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `models/`, `docs/model_card.md`; notebook §6, §7.1–7.2, §9–10; README model section |
 | @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | |
 | @hamitiscioglu-cmd | Explainability, usability test protocol and task walkthrough, tests/CI, Colab | `src/explain.py`, `src/usability.py`, `tests/test_explain.py`, `tests/test_usability.py`, `tests/test_end_to_end.py`, `tests/test_smoke.py`, `conftest.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`; notebook setup cell, §7.3–7.4; README tests section |
 
@@ -236,11 +237,20 @@ Every member commits their own work from their own GitHub account. Details per m
 
 ## External code, libraries and AI tools
 
-<!-- Everyone — 22 Dec; Caner collects -->
+Versions are pinned in [`requirements.txt`](requirements.txt).
 
 | What | Used for | Where |
 |---|---|---|
-| | | |
+| pandas, NumPy | Loading, cleaning and summarising the data; calculations | `src/`, `app/risk.py`, notebook |
+| scikit-learn 1.6.1 | Model pipelines, ZeroR, cross-validation, comparison models, metrics, permutation importance | `src/train.py`, `src/evaluate.py`, `src/explain.py`, `src/data_prep.py` |
+| joblib | Saving and loading the trained models | `models/*.joblib` |
+| Matplotlib | All figures | `src/plot_style.py`, `src/eda.py`, `src/evaluate.py`, `src/explain.py`, `src/usability.py` |
+| Streamlit, Streamlit Community Cloud | The web app and its hosting | `app/` |
+| pytest, nbclient, ipykernel, GitHub Actions | Tests, and running the notebook from start to end on every pull request | `tests/`, `.github/workflows/tests.yml` |
+| Google Colab | Running the notebook | `notebooks/project.ipynb` |
+| Claude Code (Anthropic), an AI assistant, used by Caner | Helped write the code, tests, figures and texts of Caner's part (model, evaluation, calibration, subgroups, model card, notebook sections 6, 7.1–7.2, 9 and 10, README model section) and his pull request reviews | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `docs/model_card.md`, notebook, README |
+| Claude (Anthropic), an AI assistant, used by Damla | Helped write the code, tests and texts of Damla's part (data download, schema, data preparation, exploration, external validation, notebook sections 1–5, 7.5 and 11, README overview, data and folder structure). Results on the real data were checked by running the code in Colab and comparing the numbers with the saved JSON files. No external code was copied; the data is downloaded from UCI | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, their tests, `docs/data_note.md`, notebook, README |
+| AI tools and external code used by Zeynep Selin and Hamit | *To be filled in by each member* | |
 
 ## Report
 
