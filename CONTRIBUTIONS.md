@@ -93,7 +93,7 @@ Each member keeps their own section up to date from their own account (add a lin
 
 ## Hamit İşcioğlu — @hamitiscioglu-cmd (230201073)
 
-**Responsible for:** explainability, usability test with five users, tests and CI, Colab setup.
+**Responsible for:** explainability, usability test (protocol; sessions not run, task walkthrough instead), tests and CI, Colab setup.
 
 **Main files / parts:** `src/explain.py`, `tests/test_explain.py`, `tests/test_end_to_end.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`, `video.md`; notebook setup cell and the explainability part of §7; report: explanation and usability method and results.
 
@@ -107,11 +107,14 @@ Each member keeps their own section up to date from their own account (add a lin
 - 2026-12-14 — usability test protocol, scenario cards, SUS and session sheet (`docs/usability/`)
 - 2026-12-16 — end-to-end test (`tests/test_end_to_end.py`); contribution chart; `src/usability.py`; notebook §7.3–7.4
 - 2026-12-16 — reviews of Caner's PRs (#21, #44, #45, #46, #52, #76, #77, #78)
+- 2026-12-21 — clean Colab run (Python 3.13), notebook 7.3 interpretation of the global importance results, README tests section
+- 2026-12-23 — reviews of Caner's PRs (#86, #87, #88)
+- 2026-12-25 — walkthrough of the six usability tasks on the deployed app and findings (`docs/usability/findings.md`); notebook 7.4 and README corrected: the sessions with participants were not run
 
 **How my part works:**
 - **Explanation (`src/explain.py`).** The risk model is a logistic regression, so its log-odds are a sum: intercept + coefficient × input for each model input. `explain(model, patient)` multiplies each coefficient by the patient's (standardised or one-hot) input and adds the one-hot columns of a categorical variable back into one value. The result is one contribution per variable in log-odds: positive raises the risk, negative lowers it, and intercept + all contributions gives back exactly the risk the app shows (tested in `tests/test_explain.py`). A missing value gets the contribution of the value the pipeline imputes.
 - **Global importance.** `compare_importance()` ranks the variables two ways on the test set: the per-patient contributions averaged (mean |contribution|) and permutation importance (drop in ROC-AUC when one variable is shuffled, 30 repeats). Spearman's rank correlation shows how far the two agree.
-- **Usability test (`docs/usability/`, `src/usability.py`).** Five users, three fictional patients, six tasks (enter data, read the risk and band, name the top factors, fix a wrong value, see the effect of one change, find the limits). We record success / with help / failure, time and the 10-item SUS; `usability.py` turns `results.csv` into the SUS score (0–100) and the task table.
+- **Usability test (`docs/usability/`, `src/usability.py`).** Planned with five users (the sessions were not run; the tasks were walked through once on the deployed app, see `findings.md`), three fictional patients, six tasks (enter data, read the risk and band, name the top factors, fix a wrong value, see the effect of one change, find the limits). We record success / with help / failure, time and the 10-item SUS; `usability.py` turns `results.csv` into the SUS score (0–100) and the task table.
 - **Tests and CI (`.github/workflows/tests.yml`).** Every PR to `main` runs pytest on Python 3.12 and 3.13 and runs the notebook from start to end; a PR can only be merged when both checks are green. `tests/test_end_to_end.py` follows the app's path: form values → `validate()` → model → risk, band and explanation.
 - **Colab (`requirements.txt`, notebook setup cell).** Versions are pinned so Colab, CI and laptops agree; in Colab the setup cell only installs the scikit-learn version the saved model needs and keeps Colab's other libraries, so no restart is needed.
 
