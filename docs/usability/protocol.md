@@ -4,6 +4,10 @@
 risk calculator with five users. Findings go to Zeynep Selin, who makes at least two
 improvements in the app (plan §3, §5).
 
+> **Status (25 Dec 2026):** the sessions with participants were **not carried out**, so there are no
+> task results from users and no SUS score. The six tasks were walked through once on the deployed
+> app instead; results and findings are in [`findings.md`](findings.md).
+
 ## 1. Goal and questions
 
 We want to know whether a first-time user can use the calculator correctly and
