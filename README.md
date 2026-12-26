@@ -231,7 +231,7 @@ python -m pytest -v
 |---|---|---|
 | @Damla-Demirbilek | Repository setup, data, data preparation, exploration, external validation (extra analysis) | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, `tests/test_data_prep.py`, `tests/test_eda.py`, `tests/test_external_validation.py`, `models/external_metrics.json`, `docs/data_note.md`, `docs/interfaces.md`, `docs/decisions.md`; notebook §1–§5, §7.5, §11; README overview, data, folder structure |
 | @Canertsz | Baseline, models, evaluation, calibration, subgroup results, model card | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `models/`, `docs/model_card.md`; notebook §6, §7.1–7.2, §9–10; README model section |
-| @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | |
+| @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, `tests/test_validation.py`, `tests/test_risk.py`, `tests/test_about_page.py`, `tests/test_app.py`, the live app on Streamlit Community Cloud; notebook §8 and conclusion; README "How to install and run" |
 | @hamitiscioglu-cmd | Explainability, usability test protocol and task walkthrough, tests/CI, Colab | `src/explain.py`, `src/usability.py`, `tests/test_explain.py`, `tests/test_usability.py`, `tests/test_end_to_end.py`, `tests/test_smoke.py`, `conftest.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`; notebook setup cell, §7.3–7.4; README tests section |
 
 Every member commits their own work from their own GitHub account. Details per member: [`CONTRIBUTIONS.md`](CONTRIBUTIONS.md).
@@ -251,7 +251,8 @@ Versions are pinned in [`requirements.txt`](requirements.txt).
 | Google Colab | Running the notebook | `notebooks/project.ipynb` |
 | Claude Code (Anthropic), an AI assistant, used by Caner | Helped write the code, tests, figures and texts of Caner's part (model, evaluation, calibration, subgroups, model card, notebook sections 6, 7.1–7.2, 9 and 10, README model section) and his pull request reviews | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `docs/model_card.md`, notebook, README |
 | Claude (Anthropic), an AI assistant, used by Damla | Helped write the code, tests and texts of Damla's part (data download, schema, data preparation, exploration, external validation, notebook sections 1–5, 7.5 and 11, README overview, data and folder structure). Results on the real data were checked by running the code in Colab and comparing the numbers with the saved JSON files. No external code was copied; the data is downloaded from UCI | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, their tests, `docs/data_note.md`, notebook, README |
-| AI tools and external code used by Zeynep Selin and Hamit | *To be filled in by each member* | |
+| Claude (Anthropic), an AI assistant, used by Zeynep Selin | Helped write the code, tests and texts of Zeynep Selin's part (Streamlit app, input validation, risk and explanation display, About / Limits page, notebook section 8 and conclusion, README "How to install and run") and helped with the deployment and the pull request reviews. The changes went through pull requests with the automated tests and a teammate's review before merging | `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, their tests, notebook, README |
+| AI tools and external code used by Hamit | *To be filled in by Hamit* | |
 
 ## Report
 
