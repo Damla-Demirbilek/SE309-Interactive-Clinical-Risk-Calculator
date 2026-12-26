@@ -231,7 +231,7 @@ python -m pytest -v
 |---|---|---|
 | @Damla-Demirbilek | Repository setup, data, data preparation, exploration, external validation (extra analysis) | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, `tests/test_data_prep.py`, `tests/test_eda.py`, `tests/test_external_validation.py`, `models/external_metrics.json`, `docs/data_note.md`, `docs/interfaces.md`, `docs/decisions.md`; notebook §1–§5, §7.5, §11; README overview, data, folder structure |
 | @Canertsz | Baseline, models, evaluation, calibration, subgroup results, model card | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `models/`, `docs/model_card.md`; notebook §6, §7.1–7.2, §9–10; README model section |
-| @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | |
+| @ZeynepSelinBuyruk | Streamlit app, input validation, deployment, limitations | `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, `tests/test_validation.py`, `tests/test_risk.py`, `tests/test_about_page.py`, `tests/test_app.py`, the live app on Streamlit Community Cloud; notebook §8 and conclusion; README "How to install and run" |
 | @hamitiscioglu-cmd | Explainability, usability test protocol and task walkthrough, tests/CI, Colab | `src/explain.py`, `src/usability.py`, `tests/test_explain.py`, `tests/test_usability.py`, `tests/test_end_to_end.py`, `tests/test_smoke.py`, `conftest.py`, `.github/workflows/tests.yml`, `requirements.txt`, `docs/usability/`; notebook setup cell, §7.3–7.4; README tests section |
 
 Every member commits their own work from their own GitHub account. Details per member: [`CONTRIBUTIONS.md`](CONTRIBUTIONS.md).
