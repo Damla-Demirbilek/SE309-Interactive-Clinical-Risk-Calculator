@@ -251,7 +251,8 @@ Versions are pinned in [`requirements.txt`](requirements.txt).
 | Google Colab | Running the notebook | `notebooks/project.ipynb` |
 | Claude Code (Anthropic), an AI assistant, used by Caner | Helped write the code, tests, figures and texts of Caner's part (model, evaluation, calibration, subgroups, model card, notebook sections 6, 7.1–7.2, 9 and 10, README model section) and his pull request reviews | `src/train.py`, `src/evaluate.py`, `src/plot_style.py`, `tests/test_model.py`, `tests/test_plot_style.py`, `docs/model_card.md`, notebook, README |
 | Claude (Anthropic), an AI assistant, used by Damla | Helped write the code, tests and texts of Damla's part (data download, schema, data preparation, exploration, external validation, notebook sections 1–5, 7.5 and 11, README overview, data and folder structure). Results on the real data were checked by running the code in Colab and comparing the numbers with the saved JSON files. No external code was copied; the data is downloaded from UCI | `data/download_data.py`, `src/schema.py`, `src/data_prep.py`, `src/eda.py`, `src/external_validation.py`, their tests, `docs/data_note.md`, notebook, README |
-| AI tools and external code used by Zeynep Selin and Hamit | *To be filled in by each member* | |
+| Claude (Anthropic), an AI assistant, used by Zeynep Selin | Helped write the code, tests and texts of Zeynep Selin's part (Streamlit app, input validation, risk and explanation display, About / Limits page, notebook section 8 and conclusion, README "How to install and run") and helped with the deployment and the pull request reviews. The changes went through pull requests with the automated tests and a teammate's review before merging | `app/app.py`, `app/validation.py`, `app/risk.py`, `app/pages/about_limits.py`, their tests, notebook, README |
+| AI tools and external code used by Hamit | *To be filled in by Hamit* | |
 
 ## Report
 
