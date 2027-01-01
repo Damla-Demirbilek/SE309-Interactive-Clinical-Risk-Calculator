@@ -50,6 +50,7 @@ def five_number_summary(df):
     """Min, Q1, median, Q3, max and missing count of each numeric variable, by class."""
     rows = []
     for name in NUMERIC_FEATURES:
+        # one row for patients without disease and one for patients with disease
         for target, group in df.groupby(TARGET):
             q = group[name].quantile([0, 0.25, 0.5, 0.75, 1])
             rows.append({
@@ -67,7 +68,7 @@ def disease_rate_by_category(df):
     rows = []
     for name in CATEGORICAL_FEATURES:
         for code, text in FEATURES[name]["options"].items():
-            group = df[df[name] == code]
+            group = df[df[name] == code]  # patients in this category
             rows.append({
                 "variable": name,
                 "category": text,
@@ -82,6 +83,7 @@ def outside_form_range(df):
     rows = {}
     for name in NUMERIC_FEATURES:
         info = FEATURES[name]
+        # count real values the app form would refuse (below min or above max)
         low = int((df[name] < info["min"]).sum())
         high = int((df[name] > info["max"]).sum())
         if low or high:
@@ -96,7 +98,7 @@ def centre_overview():
     rows = []
     for centre, path in paths.items():
         raw = load_raw(path)
-        cleaned = clean_values(raw)
+        cleaned = clean_values(raw)  # to count the impossible values, e.g. cholesterol 0
         rows.append({
             "centre": CENTRE_NAMES[centre],
             "patients": len(raw),
@@ -140,7 +142,7 @@ def plot_numeric_by_class(df):
 def plot_disease_rate_by_category(df, names=("cp", "exang", "thal", "ca", "slope", "sex")):
     """Share of patients with disease in each category of six categorical variables."""
     fig, axes = plt.subplots(2, 3, figsize=(13, 7))
-    overall = df[TARGET].mean()
+    overall = df[TARGET].mean()  # drawn as a dashed line, so each bar can be compared with it
     for ax, name in zip(axes.flat, names):
         options = FEATURES[name]["options"]
         rates = [df.loc[df[name] == code, TARGET].mean() for code in options]
@@ -164,6 +166,7 @@ def plot_disease_rate_by_category(df, names=("cp", "exang", "thal", "ca", "slope
 def plot_missing_by_centre(shares):
     """Heat map of the missing share per variable and centre, after cleaning."""
     fig, ax = plt.subplots(figsize=(7, 5.5))
+    # darker cell = more missing values in this variable and centre
     image = ax.imshow(shares.values, cmap="Greys", vmin=0, vmax=1, aspect="auto")
     ax.grid(False)
     ax.set_xticks(range(shares.shape[1]), shares.columns)
@@ -187,6 +190,7 @@ def main():
     apply_style()
     df = load_cleveland()
 
+    # print the tables used in notebook section 4, then save the three figures to images/
     print("== Centres\n", centre_overview(), "\n")
     print("== Five-number summary, Cleveland\n", five_number_summary(df), "\n")
     print("== Disease rate by category, Cleveland\n", disease_rate_by_category(df), "\n")

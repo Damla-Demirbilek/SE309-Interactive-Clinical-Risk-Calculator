@@ -50,13 +50,15 @@ def fetch(url, timeout=30):
 
 def parse_rows(raw_bytes):
     """Split a processed .data file into rows of 14 values."""
+    # the old UCI files are not UTF-8, latin-1 reads every byte
     text = raw_bytes.decode("latin-1")
     rows = []
     for line in text.splitlines():
         line = line.strip()
-        if not line:
+        if not line:  # skip empty lines at the end of the file
             continue
         values = [value.strip() for value in line.split(",")]
+        # every row must have exactly the 14 attributes, otherwise the file is broken
         if len(values) != len(COLUMNS):
             raise ValueError(f"Expected {len(COLUMNS)} values, got {len(values)}: {line}")
         rows.append(values)
@@ -64,6 +66,7 @@ def parse_rows(raw_bytes):
 
 
 def save_csv(rows, path):
+    """Write the rows as a CSV file with the column names as the first line."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="") as f:
         writer = csv.writer(f)
@@ -89,6 +92,7 @@ def download_data(force=False):
     saved = {}
 
     for file_name, (path, expected_rows) in DATASETS.items():
+        # a file that is already downloaded is not downloaded again
         if path.exists() and not force:
             print(f"Already there: {path.relative_to(DATA_DIR.parent)}")
             continue
@@ -106,6 +110,7 @@ def download_data(force=False):
         save_csv(rows, path)
         saved[path] = len(rows)
 
+        # compare with the row count from the UCI documentation (303, 294, 123, 200)
         note = "" if len(rows) == expected_rows else f" (expected {expected_rows})"
         print(f"Saved {path.relative_to(DATA_DIR.parent)}: {len(rows)} rows{note}")
 
