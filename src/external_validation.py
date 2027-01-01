@@ -46,6 +46,7 @@ OUTPUT_PATH = MODELS_DIR / "external_metrics.json"
 CLEVELAND_METRICS_PATH = MODELS_DIR / "metrics.json"
 CENTRES = list(EXTERNAL_CSV)  # "hungary", "switzerland", "va"
 
+# 1000 resamples for the 95% intervals; fixed seed so the intervals are the same every run
 N_BOOTSTRAP = 1000
 SEED = 42
 
@@ -85,9 +86,11 @@ def calibration_slope(y, risk):
     Slope 1 and intercept 0 = perfectly calibrated. Slope below 1 means the
     risks are too extreme; the intercept shows a shift up or down.
     """
+    # keep risks away from exactly 0 and 1, where the log-odds would be infinite
     p = np.clip(np.asarray(risk, dtype=float), 1e-6, 1 - 1e-6)
     log_odds = np.log(p / (1 - p)).reshape(-1, 1)
     y = np.asarray(y)
+    # a fit needs patients with and without disease
     if len(np.unique(y)) < 2:
         return {"calibration_intercept": None, "calibration_slope": None}
     fit = LogisticRegression(C=1e10, max_iter=1000).fit(log_odds, y)  # C=1e10: no penalty
@@ -105,6 +108,7 @@ def bootstrap_ci(y, risk, threshold, n_boot=N_BOOTSTRAP, seed=SEED):
     rng = np.random.default_rng(seed)
     draws = {"roc_auc": [], "brier": [], "sensitivity": [], "specificity": []}
     for _ in range(n_boot):
+        # draw as many patients as the centre has, with replacement
         idx = rng.integers(0, len(y), len(y))
         y_b, p_b = y[idx], risk[idx]
         labels = to_labels(p_b, threshold)
@@ -112,6 +116,7 @@ def bootstrap_ci(y, risk, threshold, n_boot=N_BOOTSTRAP, seed=SEED):
         draws["brier"].append(brier(y_b, p_b))
         draws["sensitivity"].append(sensitivity(y_b, labels))
         draws["specificity"].append(specificity(y_b, labels))
+    # the middle 95% of the resampled values is the interval (NaN draws are skipped)
     return {
         name: [float(np.nanpercentile(values, 2.5)), float(np.nanpercentile(values, 97.5))]
         for name, values in draws.items()
@@ -121,10 +126,12 @@ def bootstrap_ci(y, risk, threshold, n_boot=N_BOOTSTRAP, seed=SEED):
 def evaluate_centre(model, centre, threshold, n_boot=N_BOOTSTRAP):
     """All metrics of one model in one centre."""
     X, y = load_external(centre)
-    risk = predict_risk(model, X)
+    risk = predict_risk(model, X)  # the saved model is only used, never refitted
+    # same metrics and threshold as Cleveland, so the centres can be compared
     result = evaluate(y, risk, threshold)
     result["n_disease"] = int(y.sum())
     result["n_no_disease"] = int(len(y) - y.sum())
+    # calibration: are the risks right on average, and are they too extreme or too cautious?
     result.update(calibration_in_the_large(y, risk))
     result.update(calibration_slope(y, risk))
     result["ci_95"] = bootstrap_ci(y, risk, threshold, n_boot=n_boot)
@@ -137,6 +144,7 @@ def run(threshold=None):
     results = {}
     for name in MODEL_PATHS:
         model = load_model(name)
+        # a model that is not saved yet keeps the agreed keys with null values
         if model is None:
             results[name] = draft_metrics()[name]
             continue

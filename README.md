@@ -78,7 +78,7 @@ python data/download_data.py
 - **Extension (group of 4):** a usability test protocol for five users (three fictional patients, six tasks, SUS questionnaire) and a model card. The sessions with participants were not run; the tasks were walked through once on the deployed app instead (notebook section 7.4, `docs/usability/findings.md`).
 - **Extra analysis (4th member):** external validation. The model trained on Cleveland is tested, without retraining, on patients from Hungary, Switzerland and VA Long Beach to see how it behaves in other hospitals.
 
-**Where to read the results.** This README and the Colab notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) together are the project report. The notebook follows the course template: problem, data, setup, exploration, preparation, model, evaluation (with explanation, usability and external validation), limitations and conclusion.
+**Where to read the results.** This README is the project report: the settings and results of the model, the results in other hospitals and the contributions are below. The Colab notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) has the full code, figures and discussion behind it and follows the course template: problem, data, setup, exploration, preparation, model, evaluation (with explanation, usability and external validation), limitations and conclusion.
 
 Every result carries an "educational use only" warning: the model was built on patients from the 1980s who had already been referred for angiography, and it has not been tested for real clinical use.
 
@@ -136,9 +136,22 @@ python data/download_data.py   # Cleveland -> data/heart_cleveland.csv, other ce
 | Reduced model, test set | 0.93 | 0.115 | 0.97 | 0.61 |
 | ZeroR baseline, test set | 0.50 | 0.248 | 0.00 | 1.00 |
 
-The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the external validation in the notebook, section 7.5. The [model card](docs/model_card.md) sums up what the model is for, its results and its limits.
+The test set is small, so we take the cross-validation values as the more careful estimate. The model misses women with heart disease more often than men (sensitivity 0.75 vs 0.94, only 16 women with disease) and gives more false alarms from age 55. In other hospitals it works less well: see the results in other hospitals below. The [model card](docs/model_card.md) sums up what the model is for, its results and its limits.
 
 ![Calibration curve: predicted risk against the observed share with heart disease](images/calibration_curve.png)
+
+**Results in other hospitals** (external validation, the extra analysis for the 4th member; code in [`src/external_validation.py`](src/external_validation.py), all values in [`models/external_metrics.json`](models/external_metrics.json)). Both models were trained on Cleveland only and applied without retraining, at the same 0.25 threshold. ROC-AUC with its 95% bootstrap interval (1000 draws):
+
+| Centre (patients, of them without disease) | Model | ROC-AUC (95% CI) | Brier | Sensitivity | Specificity | Mean predicted risk / observed rate |
+|---|---|---|---|---|---|---|
+| Hungary (294, 188) | Risk model | 0.89 (0.84–0.93) | 0.136 | 0.78 | 0.84 | 27% / 36% |
+| | Reduced model | 0.88 (0.83–0.92) | 0.131 | 0.91 | 0.61 | 40% / 36% |
+| Switzerland (123, 8) | Risk model | 0.77 (0.57–0.93) | 0.256 | 0.84 | 0.38 | 54% / 93% |
+| | Reduced model | 0.74 (0.56–0.92) | 0.164 | 0.94 | 0.25 | 66% / 93% |
+| VA Long Beach (200, 51) | Risk model | 0.70 (0.61–0.78) | 0.286 | 0.80 | 0.49 | 43% / 74% |
+| | Reduced model | 0.74 (0.65–0.81) | 0.176 | 0.97 | 0.16 | 67% / 74% |
+
+The risk model still ranks patients well in Hungary but less well in VA, and in Switzerland the interval is very wide because only 8 patients have no disease. In all three hospitals it **underestimates the risk**, most likely because `ca` and `thal` are missing for most patients there and are filled with the most common Cleveland values, which lower the risk. The reduced model, which does not use these tests, gives a better Brier score in all three hospitals and risks much closer to the observed rates, but at the 0.25 threshold it also flags many patients without disease (specificity 0.16 in VA). Before any use in a new hospital the model would have to be recalibrated, and the threshold chosen again, on local patients. Details: notebook section 7.5.
 
 **Example output** for a fictional patient (card B of the usability test: man, 63, asymptomatic, blood pressure 150 mm Hg, cholesterol 268 mg/dl, maximum heart rate 118 bpm, chest pain during exercise, ST depression 2.6 mm, 2 vessels coloured, reversible thallium defect):
 
@@ -256,4 +269,4 @@ Versions are pinned in [`requirements.txt`](requirements.txt).
 
 ## Report
 
-There is no separate report file: this README and the notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) are the report (course announcement, 19 Dec).
+There is no separate report file: this README is the report (course announcement). The notebook [`notebooks/project.ipynb`](notebooks/project.ipynb) has the full analysis with all code and figures, and the [model card](docs/model_card.md) sums up the model, its results and its limits.

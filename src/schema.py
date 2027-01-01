@@ -13,6 +13,8 @@ Codes and units follow the UCI Heart Disease documentation:
 https://archive.ics.uci.edu/dataset/45/heart+disease
 """
 
+# One entry per input, in the order of the UCI columns. Numeric inputs have a
+# unit and two ranges; categorical inputs map each UCI code to the text the app shows.
 FEATURES = {
     "age": {
         "label": "Age",
@@ -115,10 +117,12 @@ FEATURES = {
         "label": "Thallium stress test result",
         "type": "categorical",
         "unit": None,
+        # UCI uses the codes 3, 6 and 7 (not 1, 2, 3) for the thallium result
         "options": {3: "Normal", 6: "Fixed defect", 7: "Reversible defect"},
     },
 }
 
+# Lists built from FEATURES, so a new or renamed input only has to be changed above.
 FEATURE_NAMES = list(FEATURES)
 NUMERIC_FEATURES = [name for name, info in FEATURES.items() if info["type"] == "numeric"]
 CATEGORICAL_FEATURES = [name for name, info in FEATURES.items() if info["type"] == "categorical"]
